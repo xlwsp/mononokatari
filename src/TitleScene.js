@@ -10,8 +10,8 @@ export class TitleScene extends Phaser.Scene {
 
   create() {
     this.going = false;
-    stageBg(this, STAGES[3], true);
-    const cast = ['kohaku', 'hakua', 'gekomaru', 'kodama', 'sinonome', 'kuroro'];
+    stageBg(this, STAGES[0], true);
+    const cast = ['kohaku', 'hakua', 'kodama', 'nekomata', 'sinonome', 'kuroro'];
     cast.forEach((k, i) => {
       const img = this.add.image(260 + i * 160, GROUND_Y + 90, k).setOrigin(0.5, 1);
       img.setScale(120 / img.height);
@@ -33,7 +33,7 @@ export class TitleScene extends Phaser.Scene {
     } catch {}
     // はじめての人はチュートリアルへ
     const save = loadSave();
-    if (!save.cleared.includes(0)) this.scene.start('battle', { stage: 0, team: save.team });
+    if (!save.cleared.includes(0)) this.scene.start('battle', { stage: 0, deck: save.deck });
     else this.scene.start('menu');
   }
 }
@@ -47,7 +47,7 @@ export class BootScene extends Phaser.Scene {
     const bar = this.add.rectangle(W / 2 - 300, H / 2, 0, 24, 0xffd36a).setOrigin(0, 0.5);
     this.load.on('progress', (p) => (bar.width = 600 * p));
     const sprites = [
-      'suzune', 'kodama', 'hakua', 'maimai', 'rangyo', 'gekomaru', 'uroko', 'kuroro', 'komori', 'kohaku', 'sinonome', 'nejimaru',
+      'suzune', 'kodama', 'hakua', 'maimai', 'rangyo', 'gekomaru', 'uroko', 'kuroro', 'komori', 'kohaku', 'sinonome', 'nejimaru', 'nekomata',
       'zako_ghost', 'zako_lantern', 'oni_mask', 'kasa', 'boss1', 'fox', 'tanuki', 'boss2', 'red_oni', 'big_tanuki', 'boss3',
     ];
     for (const k of sprites) this.load.image(k, `images/sprites/${k}.png`);
@@ -55,9 +55,9 @@ export class BootScene extends Phaser.Scene {
   }
 
   create() {
-    // 確認用：?battle=0 でステージ1にすぐ入る（&auto=1 で自動召喚）
+    // 確認用：?battle=0 でステージ1にすぐ入る（&auto=1 で自動でカードを使う、&deck=a,b でデッキ指定）
     const q = new URLSearchParams(location.search);
-    if (q.has('battle')) this.scene.start('battle', { stage: Number(q.get('battle')) || 0, team: (q.get('team') || 'suzune,hakua').split(','), auto: q.get('auto') === '1' });
+    if (q.has('battle')) this.scene.start('battle', { stage: Number(q.get('battle')) || 0, deck: (q.get('deck') || 'kodama,suzune,hakua,ballista,spring,dojo,shrine').split(','), auto: q.get('auto') === '1' });
     else this.scene.start('title');
   }
 }

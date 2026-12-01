@@ -1,12 +1,12 @@
 import { W, H, STAGES, stageBg } from './backgrounds.js';
-import { UNITS } from './data.js';
+import { cardInfo } from './data.js';
 import { loadSave, writeSave } from './save.js';
-import { text, button, INK } from './ui.js';
-import { tierOf, tierProgress, seasonLabel, rollSeason, botPool, pickOpponents } from './rank.js';
+import { text, button, cardIcon, INK } from './ui.js';
+import { tierOf, tierProgress, seasonLabel, rollSeason, botPool, pickOpponents, validDeck } from './rank.js';
 import { sendPlayer, fetchOpponents, fetchRanking } from './rankApi.js';
 
 const INK_HEX = 0x3a2416;
-const BGS = ['bamboo', 'riverside', 'temple', 'festival'];
+const BGS = ['forest', 'forest', 'bamboo', 'riverside', 'temple', 'festival'];
 
 export class RankScene extends Phaser.Scene {
   constructor() {
@@ -19,7 +19,7 @@ export class RankScene extends Phaser.Scene {
     writeSave(this.save);
     const r = this.save.rank;
 
-    stageBg(this, STAGES[2], false);
+    stageBg(this, STAGES[3], false);
     this.add.rectangle(W / 2, H / 2, W, H, 0x1b1530, 0.45);
     text(this, 24, 16, '⚔ ランク戦', 38, '#ffffff', { stroke: INK, strokeThickness: 8, fontStyle: 'bold' });
     text(this, 250, 30, seasonLabel(r.season), 22, '#ffd36a', { stroke: INK, strokeThickness: 5 });
@@ -32,7 +32,7 @@ export class RankScene extends Phaser.Scene {
     button(this, 1040, 668, 250, 60, '🏆 ランキング', () => this.showRanking(), { size: 22 });
 
     this.loadOpponents();
-    sendPlayer(r, this.save.team);
+    sendPlayer(r, this.save.deck);
     if (seasonMsg) this.popup('新しいシーズン！', seasonMsg);
   }
 
@@ -58,16 +58,19 @@ export class RankScene extends Phaser.Scene {
     text(this, 244, 385, next ? `次の「${next.name}」まで あと ${next.min - r.rating}` : '最高ランク！', 18, '#6a4a36').setOrigin(0.5);
     text(this, 244, 425, `${r.wins}勝 ${r.losses}敗　最高 ${tierOf(r.best).name}（${r.best}）`, 20).setOrigin(0.5);
 
-    text(this, 244, 480, 'あなたの防衛編成', 22, INK, { fontStyle: 'bold' }).setOrigin(0.5);
-    this.iconRow(this.save.team, 244, 545, 78);
-    text(this, 244, 610, '今の編成が、ほかの人と戦うときの\n相手側の編成（防衛編成）になります。\n編成はメニューで変えられます。', 15, '#6a4a36', { align: 'center' }).setOrigin(0.5);
+    text(this, 244, 470, 'あなたの防衛デッキ', 22, INK, { fontStyle: 'bold' }).setOrigin(0.5);
+    this.iconRow(this.save.deck, 244, 540, 64);
+    text(this, 244, 640, '今のデッキが、ほかの人と戦うときの\n相手側のデッキ（防衛デッキ）になります。\nデッキはメニューで変えられます。', 15, '#6a4a36', { align: 'center' }).setOrigin(0.5);
   }
 
-  iconRow(team, cx, y, size, parent) {
-    const gap = size + 4;
-    team.forEach((k, i) => {
-      const img = this.add.image(cx + (i - (team.length - 1) / 2) * gap, y, k);
-      img.setScale(Math.min(size / img.height, size / img.width));
+  /** デッキのカードを5枚ずつ2段に並べる */
+  iconRow(deck, cx, y, size, parent) {
+    const gap = size + 6;
+    deck.forEach((k, i) => {
+      const row = Math.floor(i / 5);
+      const inRow = Math.min(5, deck.length - row * 5);
+      const img = cardIcon(this, k, cx + ((i % 5) - (inRow - 1) / 2) * gap, y + (row - (deck.length > 5 ? 0.5 : 0)) * (size + 4), size, cardInfo(k));
+      if (img.type === 'Image') img.setScale(Math.min(size / img.height, size / img.width));
       parent?.add(img);
     });
   }
@@ -77,8 +80,8 @@ export class RankScene extends Phaser.Scene {
     this.status.setText('相手をさがしています…');
     this.oppLayer.removeAll(true);
     const online = await fetchOpponents(r);
-    let opps = Array.isArray(online?.players) ? online.players.filter((p) => p.team?.every((k) => UNITS[k])) : [];
-    if (opps.length) this.status.setText('🌐 オンライン：本物のプレイヤーの防衛編成と戦います');
+    let opps = Array.isArray(online?.players) ? online.players.filter((p) => validDeck(p.team)) : [];
+    if (opps.length) this.status.setText('🌐 オンライン：本物のプレイヤーの防衛デッキと戦います');
     else this.status.setText('CPUのライバルと戦います（サーバーにつながっていません）');
     // 本物のプレイヤーが3人いなければCPUでうめる
     if (opps.length < 3) opps = [...opps, ...pickOpponents(botPool(r.season), r.rating, r.id).slice(0, 3 - opps.length)];
@@ -97,14 +100,14 @@ export class RankScene extends Phaser.Scene {
     c.add(text(this, x + 24, y + 18, o.name + (o.bot ? '' : '  🌐'), 26, INK, { fontStyle: 'bold' }));
     c.add(text(this, x + 24, y + 58, tier.name, 30, tier.color, { fontStyle: 'bold', stroke: INK, strokeThickness: 4 }));
     c.add(text(this, x + 24, y + 100, `レート ${o.rating}`, 22));
-    this.iconRow(o.team, x + 420, y + 76, 70, c);
+    this.iconRow(o.team, x + 420, y + 76, 58, c);
     c.add(button(this, x + 690, y + 76, 130, 70, '挑む', () => this.challenge(o), { size: 28, fill: 0xffd36a }));
   }
 
   challenge(o) {
-    if (!this.save.team.length) return;
+    if (!this.save.deck.length) return;
     const bg = BGS[Math.floor(Math.random() * BGS.length)];
-    this.scene.start('battle', { stage: 0, team: [...this.save.team], rank: { name: o.name, rating: o.rating, team: o.team, bg } });
+    this.scene.start('battle', { stage: 0, deck: [...this.save.deck], rank: { name: o.name, rating: o.rating, team: o.team, bg } });
   }
 
   rename() {
@@ -113,7 +116,7 @@ export class RankScene extends Phaser.Scene {
     this.save.rank.name = name.trim().slice(0, 12) || this.save.rank.name;
     writeSave(this.save);
     this.nameText.setText(this.save.rank.name);
-    sendPlayer(this.save.rank, this.save.team);
+    sendPlayer(this.save.rank, this.save.deck);
   }
 
   async showRanking() {

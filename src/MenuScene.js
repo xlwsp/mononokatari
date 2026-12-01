@@ -1,7 +1,7 @@
 import { W, STAGES, stageBg } from './backgrounds.js';
-import { UNITS, BATTLE_STAGES, TITLE, SUBTITLE, SHOP_PRICES } from './data.js';
+import { UNITS, BUILDINGS, BATTLE_STAGES, TITLE, SUBTITLE, SHOP_PRICES, DECK_SIZE, cardInfo } from './data.js';
 import { loadSave, writeSave, addUnit, exportCode, importCode, resetSave } from './save.js';
-import { text, button, INK } from './ui.js';
+import { text, button, cardIcon, INK } from './ui.js';
 import { RANK_UNLOCK_STAGE, tierOf } from './rank.js';
 
 const INK_HEX = 0x3a2416;
@@ -31,8 +31,9 @@ export class MenuScene extends Phaser.Scene {
     });
 
     // 編成
-    text(this, 24, 205, '編成（5体まで。タップで入れる／外す）', 24, INK);
-    this.cells = Object.entries(UNITS).map(([key, def], i) => this.makeCell(key, def, 112 + (i % 6) * 211, 320 + Math.floor(i / 6) * 175));
+    this.deckTitle = text(this, 24, 205, '', 24, INK);
+    const keys = [...Object.keys(UNITS), ...Object.keys(BUILDINGS)];
+    this.cells = keys.map((key, i) => this.makeCell(key, cardInfo(key), 72 + (i % 9) * 142, 312 + Math.floor(i / 9) * 160));
     this.toast = text(this, W / 2, 628, '', 24, '#ffffff', { stroke: INK, strokeThickness: 6 }).setOrigin(0.5);
     this.refresh();
 
@@ -42,7 +43,7 @@ export class MenuScene extends Phaser.Scene {
     const tier = tierOf(this.save.rank.rating);
     const rankBtn = button(this, W / 2, 682, 360, 62, rankOpen ? `⚔ ランク戦（${tier.name}）` : '⚔ ランク戦 🔒', () => {
       if (!rankOpen) return this.say(`「${BATTLE_STAGES[RANK_UNLOCK_STAGE].name}」をクリアすると遊べるよ`);
-      if (!this.save.team.length) return this.say('編成に1体以上入れてね');
+      if (!this.hasUnit()) return this.say('デッキに妖怪を1体以上入れてね');
       this.scene.start('rank');
     }, { size: 24, fill: rankOpen ? 0xffd36a : 0xd8cbb8 });
   }
@@ -114,21 +115,25 @@ export class MenuScene extends Phaser.Scene {
     this.scene.start('title');
   }
 
+  hasUnit() {
+    return this.save.deck.some((k) => UNITS[k]);
+  }
+
   makeCell(key, def, x, y) {
     const c = this.add.container(x, y);
-    const w = 196;
-    const h = 160;
+    const w = 134;
+    const h = 150;
     const bg = this.add.graphics();
-    const icon = this.add.image(0, -18, key);
-    icon.setScale(Math.min(90 / icon.height, 150 / icon.width));
-    const time = def.time === 'day' ? '☀' : def.time === 'night' ? '🌙' : '';
-    const name = text(this, 0, 42, '', 20).setOrigin(0.5);
-    const info = text(this, 0, 64, '', 14, '#6a4a36').setOrigin(0.5);
+    const icon = cardIcon(this, key, 0, -22, 76, def);
+    const u = UNITS[key];
+    const time = !u ? '' : (u.air ? '空' : '') + (u.time === 'day' ? '☀' : u.time === 'night' ? '🌙' : '');
+    const name = text(this, 0, 32, '', 16, INK, { fontStyle: 'bold' }).setOrigin(0.5);
+    const info = text(this, 0, 56, '', 12, '#6a4a36', { align: 'center', wordWrap: { width: 126 } }).setOrigin(0.5);
     const order = text(this, -w / 2 + 12, -h / 2 + 6, '', 26, '#d9412b', { fontStyle: 'bold' });
     c.add([bg, icon, name, info, order]);
     c.setSize(w, h).setInteractive({ useHandCursor: true });
     c.on('pointerdown', () => this.tap(key));
-    return { key, def, bg, icon, name, info, order, w, h, time };
+    return { key, def, bg, icon, name, info, order, w, h, time, building: !!BUILDINGS[key] };
   }
 
   /** 仲間にする方法の説明 */
@@ -141,7 +146,7 @@ export class MenuScene extends Phaser.Scene {
 
   tap(key) {
     const save = this.save;
-    if (!save.owned.includes(key)) {
+    if (!BUILDINGS[key] && !save.owned.includes(key)) {
       const price = SHOP_PRICES[key];
       if (!price) return this.say(this.howToGet(key));
       if (save.coins < price) return this.say(`小判が足りない（あと ${price - save.coins}）`);
@@ -149,10 +154,10 @@ export class MenuScene extends Phaser.Scene {
       addUnit(save, key);
       this.say(`${UNITS[key].name}が仲間になった！`);
     } else {
-      const i = save.team.indexOf(key);
-      if (i >= 0) save.team.splice(i, 1);
-      else if (save.team.length < 5) save.team.push(key);
-      else return this.say('編成は5体まで。先にだれかを外してね');
+      const i = save.deck.indexOf(key);
+      if (i >= 0) save.deck.splice(i, 1);
+      else if (save.deck.length < DECK_SIZE) save.deck.push(key);
+      else return this.say(`デッキは${DECK_SIZE}枚まで。先に1枚外してね`);
     }
     writeSave(save);
     this.refresh();
@@ -166,20 +171,23 @@ export class MenuScene extends Phaser.Scene {
 
   refresh() {
     this.coinText.setText(`小判 ${this.save.coins}`);
+    this.deckTitle.setText(`デッキ ${this.save.deck.length}/${DECK_SIZE}枚（タップで入れる／外す）　バトルでは毎回ここから3枚＋共通カード2枚が出る`);
     for (const cell of this.cells) {
-      const owned = this.save.owned.includes(cell.key);
-      const n = this.save.team.indexOf(cell.key);
+      const owned = cell.building || this.save.owned.includes(cell.key);
+      const n = this.save.deck.indexOf(cell.key);
       const { bg, w, h } = cell;
       bg.clear();
       bg.fillStyle(n >= 0 ? 0xd9412b : INK_HEX, 1).fillRoundedRect(-w / 2 - 4, -h / 2 - 4, w + 8, h + 8, 16);
       bg.fillStyle(n >= 0 ? 0xfff0c8 : owned ? 0xfffaf0 : 0xb8ada0, 1).fillRoundedRect(-w / 2, -h / 2, w, h, 14);
       cell.order.setText(n >= 0 ? `${n + 1}` : '');
       if (owned) {
-        cell.icon.clearTint().setAlpha(1);
+        cell.icon.clearTint?.();
+        cell.icon.setAlpha(1);
         cell.name.setText(`${cell.def.name} ${cell.time}`);
-        cell.info.setText(`${cell.def.cost}  ${cell.def.note}`);
+        cell.info.setText(`${cell.building ? '建築' : '妖力'} ${cell.def.cost}\n${cell.def.short ?? cell.def.note}`);
       } else {
-        cell.icon.setTint(0x222222).setAlpha(0.6); // シルエット
+        cell.icon.setTint?.(0x222222);
+        cell.icon.setAlpha(0.6); // シルエット
         cell.name.setText('🔒 ？？？');
         cell.info.setText(this.howToGet(cell.key));
       }
@@ -187,7 +195,7 @@ export class MenuScene extends Phaser.Scene {
   }
 
   start(stage) {
-    if (!this.save.team.length) return this.say('編成に1体以上入れてね');
-    this.scene.start('battle', { stage, team: [...this.save.team] });
+    if (!this.hasUnit()) return this.say('デッキに妖怪を1体以上入れてね');
+    this.scene.start('battle', { stage, deck: [...this.save.deck] });
   }
 }

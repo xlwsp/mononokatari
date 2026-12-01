@@ -3,7 +3,7 @@
 
   使い方:  python3 server/rank_server.py [ポート番号]   (既定 8766)
 
-- POST /api/player     自分の名前・レート・防衛編成を登録（上書き）
+- POST /api/player     自分の名前・レート・防衛デッキを登録（上書き）
 - GET  /api/opponents  レートが近いプレイヤーを3人まで返す
 - GET  /api/ranking    レートの上位50人
 データは server/rank_data.json に保存（GitHub Pages には出ないよう .gitignore 済み）
@@ -22,7 +22,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DATA_FILE = os.path.join(HERE, 'rank_data.json')
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else int(os.environ.get('PORT', 8766))
 
-UNIT_KEYS = {'suzune', 'kodama', 'hakua', 'maimai', 'rangyo', 'gekomaru', 'uroko', 'kuroro', 'komori', 'kohaku', 'sinonome', 'nejimaru'}
+UNIT_KEYS = {'suzune', 'kodama', 'hakua', 'maimai', 'rangyo', 'gekomaru', 'uroko', 'kuroro', 'komori', 'kohaku', 'sinonome', 'nejimaru', 'nekomata'}
+BUILDING_KEYS = {'ballista', 'spring', 'dojo', 'shrine'}
 ID_RE = re.compile(r'^[a-z0-9]{6,24}$')
 SEASON_RE = re.compile(r'^\d{4}-\d{2}$')
 MAX_PLAYERS = 20000
@@ -67,7 +68,9 @@ def clean_player(d):
         return None
     if not (isinstance(season, str) and SEASON_RE.match(season)):
         return None
-    if not (isinstance(team, list) and 1 <= len(team) <= 5 and all(k in UNIT_KEYS for k in team) and len(set(team)) == len(team)):
+    # team = 防衛デッキ（妖怪と建築のカード 1〜10枚、妖怪が1枚以上）
+    if not (isinstance(team, list) and 1 <= len(team) <= 10 and all(isinstance(k, str) and k in UNIT_KEYS | BUILDING_KEYS for k in team)
+            and len(set(team)) == len(team) and any(k in UNIT_KEYS for k in team)):
         return None
     if not (0 <= rating <= 4000 and 0 <= wins <= 100000 and 0 <= losses <= 100000):
         return None

@@ -35,3 +35,13 @@ export function button(scene, x, y, w, h, label, onClick, opts = {}) {
   c.setFill = (f) => (draw(f), c);
   return c;
 }
+
+/** カードの絵：妖怪なら絵、建築・共通カードなら絵文字。size に収まるように置く */
+export function cardIcon(scene, key, x, y, size, info) {
+  if (scene.textures.exists(key)) {
+    const img = scene.add.image(x, y, key);
+    img.setScale(Math.min(size / img.height, (size * 1.3) / img.width));
+    return img;
+  }
+  return text(scene, x, y, info?.icon ?? '？', Math.round(size * 0.72)).setOrigin(0.5);
+}

@@ -1,31 +1,87 @@
 """images/ の元絵から、ゲーム用の小さい画像を images/sprites/ に作る。
-元絵を差し替えたら:  python3 tools/make_sprites.py"""
+元絵を差し替えたら:  python3 tools/make_sprites.py
+
+- images/paper/ にあるペーパークラフト風の絵は、そのまま縮めて使う
+- まだペーパークラフト風になっていない絵は、白いふち・紙の影・紙の質感をつけて「切り絵っぽく」する
+  （友達の新しい絵ができたら PAPER に足せば、そちらが優先される）
+"""
 from pathlib import Path
-from PIL import Image
+import random
+from PIL import Image, ImageFilter, ImageChops
 
 ROOT = Path(__file__).resolve().parent.parent
-SRC, OUT = ROOT / "images", ROOT / "images" / "sprites"
+SRC, OUT, BG = ROOT / "images", ROOT / "images" / "sprites", ROOT / "images" / "bg"
 SPRITES = {
     # 味方（進化前）
     "suzune": "suzune02.png", "kodama": "kodama02.png", "hakua": "hakua02.png",
     "maimai": "maimai02.png", "rangyo": "rangyo02.png", "gekomaru": "gekomaru02.png",
     "uroko": "uroko02.png", "kuroro": "kuroro02.png", "komori": "komori02.png",
     "kohaku": "kohaku02.png", "sinonome": "sinonome02.png", "nejimaru": "nejimaru02.png",
+    "nekomata": "nekomata02.png",
     # 敵（百鬼夜行）
     "zako_ghost": "雑魚敵lv1_01.png", "zako_lantern": "雑魚敵02.png",
     "oni_mask": "lv1_03.png", "kasa": "lv1_04.png", "boss1": "lv1_Boss.png",
     "fox": "lv2_01.png", "tanuki": "lv2_02.png", "boss2": "lv2_Boss.png",
     "red_oni": "lv3_kyouteki_01.png", "big_tanuki": "lv3_kyouteki_02.png", "boss3": "lv3_Boss.png",
 }
+# ペーパークラフト版の絵（images/paper/）。あればこちらを使う
+PAPER = {"kodama": "kodama_paper.png", "nekomata": "nekomata_paper.png"}
+# 背景（images/paper/ → images/bg/ に 1280x720 で）
+BACKGROUNDS = {"forest_day": "forest_day.png", "forest_dusk": "forest_dusk.png", "forest_night": "forest_night.png"}
 HEIGHT = 220
+BORDER = 7
+
+random.seed(1)
+GRAIN = Image.effect_noise((256, 256), 18).convert("L").filter(ImageFilter.GaussianBlur(0.8))
+
+
+def trim(im):
+    return im.crop(im.getchannel("A").getbbox())
+
+
+def fit(im, h):
+    return im.resize((round(im.width * h / im.height), h), Image.LANCZOS)
+
+
+def paperize(im):
+    """白いふち＋紙の影＋紙のざらつきで、切り絵っぽくする"""
+    im = fit(trim(im), HEIGHT - BORDER * 2 - 6)
+    pad = BORDER + 6
+    canvas = Image.new("RGBA", (im.width + pad * 2, im.height + pad * 2), (0, 0, 0, 0))
+    canvas.paste(im, (pad, pad), im)
+    alpha = canvas.getchannel("A").point(lambda a: 255 if a > 40 else 0)
+    rim = alpha.filter(ImageFilter.MaxFilter(BORDER * 2 + 1)).filter(ImageFilter.GaussianBlur(1))
+    # 影（右下に少しずらしてぼかす）
+    shadow = Image.new("RGBA", canvas.size, (40, 25, 15, 0))
+    sh_a = ImageChops.offset(rim, 3, 5).filter(ImageFilter.GaussianBlur(4)).point(lambda a: a * 0.4)
+    shadow.putalpha(sh_a)
+    paper = Image.new("RGBA", canvas.size, (251, 246, 234, 0))
+    paper.putalpha(rim)
+    out = Image.alpha_composite(shadow, paper)
+    out = Image.alpha_composite(out, canvas)
+    # 紙のざらつき
+    grain = GRAIN.resize(out.size)
+    rgb = out.convert("RGB")
+    shade = Image.merge("RGB", [grain.point(lambda v: 235 + (v - 128) * 0.25)] * 3)
+    rgb = ImageChops.multiply(rgb, shade).point(lambda v: min(255, v * 1.07))
+    rgb.putalpha(out.getchannel("A"))
+    return rgb
+
 
 OUT.mkdir(exist_ok=True)
 for key, name in SPRITES.items():
-    im = Image.open(SRC / name).convert("RGBA")
-    im = im.crop(im.getchannel("A").getbbox())  # 透明な余白を切る
-    w = round(im.width * HEIGHT / im.height)
-    im.resize((w, HEIGHT), Image.LANCZOS).save(OUT / f"{key}.png", optimize=True)
+    if key in PAPER:
+        im = fit(trim(Image.open(SRC / "paper" / PAPER[key]).convert("RGBA")), HEIGHT)
+    else:
+        im = paperize(Image.open(SRC / name).convert("RGBA"))
+    im.save(OUT / f"{key}.png", optimize=True)
+
+for key, name in BACKGROUNDS.items():
+    im = Image.open(SRC / "paper" / name).convert("RGB")
+    im = fit(im.convert("RGBA"), 720).convert("RGB")
+    left = (im.width - 1280) // 2
+    im.crop((left, 0, left + 1280, 720)).save(BG / f"{key}.jpg", quality=86)
 
 title = Image.open(SRC / "titlegamen.png").convert("RGB").resize((1280, 720), Image.LANCZOS)
 title.save(OUT / "title.jpg", quality=85)
-print("done", len(SPRITES) + 1)
+print("done", len(SPRITES), "sprites,", len(BACKGROUNDS), "backgrounds")

@@ -1,7 +1,16 @@
-import { STARTER_UNITS, UNITS } from './data.js';
+import { STARTER_UNITS, UNITS, BUILDINGS, DECK_SIZE } from './data.js';
 import { newRankData } from './rank.js';
 
 const KEY = 'mononokatari_save_v2';
+export const STARTER_BUILDINGS = Object.keys(BUILDINGS); // 建築カードは最初から全部ある
+
+/** 持っているカード（妖怪＋建築） */
+export const ownedCards = (save) => [...save.owned, ...STARTER_BUILDINGS];
+const isCard = (k) => UNITS[k] || BUILDINGS[k];
+
+export function defaultDeck(owned) {
+  return [...owned, ...STARTER_BUILDINGS].slice(0, DECK_SIZE);
+}
 
 export function loadSave() {
   let s = {};
@@ -9,20 +18,24 @@ export function loadSave() {
     s = JSON.parse(localStorage.getItem(KEY)) || {};
   } catch {}
   const owned = [...new Set([...STARTER_UNITS, ...(s.owned || [])])].filter((k) => UNITS[k]);
-  const team = (s.team || owned).filter((k) => owned.includes(k)).slice(0, 5);
+  const have = [...owned, ...STARTER_BUILDINGS];
+  // 前の版の「編成（team）」は、建築カードを足してデッキにする
+  let deck = s.deck || (s.team ? [...s.team, ...STARTER_BUILDINGS] : null) || defaultDeck(owned);
+  deck = [...new Set(deck)].filter((k) => isCard(k) && have.includes(k)).slice(0, DECK_SIZE);
+  if (deck.length < 3) deck = defaultDeck(owned);
   const rank = { ...newRankData(), ...(s.rank || {}) };
-  return { coins: s.coins || 0, cleared: s.cleared || [], owned, team: team.length ? team : owned.slice(0, 5), rank };
+  return { coins: s.coins || 0, cleared: s.cleared || [], owned, deck, rank };
 }
 
 export function writeSave(save) {
   localStorage.setItem(KEY, JSON.stringify(save));
 }
 
-/** 仲間を増やす。編成に空きがあれば入れる */
+/** 仲間を増やす。デッキに空きがあれば入れる */
 export function addUnit(save, key) {
   if (save.owned.includes(key)) return false;
   save.owned.push(key);
-  if (save.team.length < 5) save.team.push(key);
+  if (save.deck.length < DECK_SIZE) save.deck.push(key);
   return true;
 }
 
@@ -30,7 +43,7 @@ export function addUnit(save, key) {
 const CODE_PREFIX = 'MONO1-';
 
 export function exportCode(save) {
-  const data = { c: save.coins, cl: save.cleared, o: save.owned, t: save.team, r: save.rank };
+  const data = { c: save.coins, cl: save.cleared, o: save.owned, d: save.deck, r: save.rank };
   return CODE_PREFIX + btoa(JSON.stringify(data));
 }
 
@@ -40,8 +53,8 @@ export function importCode(code) {
     const raw = code.trim();
     if (!raw.startsWith(CODE_PREFIX)) return null;
     const d = JSON.parse(atob(raw.slice(CODE_PREFIX.length)));
-    if (typeof d.c !== 'number' || !Array.isArray(d.cl) || !Array.isArray(d.o) || !Array.isArray(d.t)) return null;
-    localStorage.setItem(KEY, JSON.stringify({ coins: d.c, cleared: d.cl, owned: d.o, team: d.t, rank: d.r }));
+    if (typeof d.c !== 'number' || !Array.isArray(d.cl) || !Array.isArray(d.o)) return null;
+    localStorage.setItem(KEY, JSON.stringify({ coins: d.c, cleared: d.cl, owned: d.o, deck: d.d, team: d.t, rank: d.r }));
     return loadSave();
   } catch {
     return null;

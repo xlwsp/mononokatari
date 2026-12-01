@@ -1,17 +1,34 @@
-// バトル中の妖怪1体
-export const LANE_Y = 600;
+// バトル中の妖怪1体（ペーパークラフトの切り絵が、ぴょこぴょこ動く）
+export const LANE_Y = 592; // 地上の妖怪の足もと
+export const AIR_Y = 430; // 空を飛ぶ妖怪の足もと
+
+/** a が b を攻撃できるか：空の相手は、空の妖怪か遠距離（射程100以上）でないと攻撃できない */
+export function canHit(a, b) {
+  if (!b.air) return true;
+  return !!a.def.air || a.def.range >= 100;
+}
 
 export class Unit {
-  constructor(scene, key, def, side, x) {
+  /**
+   * @param opts.flip 絵を左右反転するか
+   * @param opts.tint 色（ランク戦の相手は紫っぽく）
+   * @param opts.boost 修行場などで強くなる割合（0.1 = +10%）
+   * @param opts.hpMul 体力の倍率（HP強化カード）
+   */
+  constructor(scene, key, def, side, x, opts = {}) {
     this.scene = scene;
     this.key = key;
     this.def = def;
     this.side = side; // 'player' | 'enemy'
-    this.dir = side === 'player' ? -1 : 1; // 味方は左へ、敵は右へ進む
-    this.maxHp = def.hp;
-    this.hp = def.hp;
+    this.dir = side === 'player' ? 1 : -1; // 味方は右へ、敵は左へ進む
+    this.air = !!def.air;
+    const boost = 1 + (opts.boost ?? 0);
+    this.power = boost;
+    this.maxHp = def.hp * boost * (opts.hpMul ?? 1);
+    this.hp = this.maxHp;
     this.x = x;
-    this.y = LANE_Y + Phaser.Math.Between(-14, 10);
+    this.prevX = x;
+    this.y = (this.air ? AIR_Y : LANE_Y) + Phaser.Math.Between(-14, 10);
     this.cool = 0;
     this.stun = 0;
     this.slow = 0;
@@ -21,20 +38,20 @@ export class Unit {
     this.lunge = 0;
     this.t = Math.random() * 10;
 
-    this.sprite = scene.add.image(x, this.y, key).setOrigin(0.5, 1).setDepth(10 + this.y / 10);
+    // 空の妖怪には地面に影
+    if (this.air) this.shadow = scene.add.ellipse(x, LANE_Y + 4, 70, 16, 0x000000, 0.22).setDepth(9);
+    this.sprite = scene.add.image(x, this.y, key).setOrigin(0.5, 1).setDepth((this.air ? 60 : 10) + this.y / 10);
     const size = def.size ?? 95;
     this.baseScale = size / this.sprite.height;
-    this.sprite.setScale(this.baseScale).setFlipX(!!def.flip);
-    this.baseTint = def.flip ? 0xc9a8ff : null; // ランク戦の相手は紫っぽく
+    this.sprite.setScale(this.baseScale).setFlipX(!!opts.flip);
+    this.baseTint = opts.tint ?? null;
     if (this.baseTint) this.sprite.setTint(this.baseTint);
     this.halfW = this.sprite.displayWidth * 0.32;
 
-    if (def.boss) {
-      this.hpBar = scene.add.graphics().setDepth(200);
-    }
-    // 出てくるときにポンと出る
-    this.sprite.setScale(0.01);
-    scene.tweens.add({ targets: this.sprite, scale: this.baseScale, duration: 200, ease: 'Back.easeOut' });
+    if (def.boss) this.hpBar = scene.add.graphics().setDepth(200);
+    // 出てくるときにポンと出る（紙をめくるように）
+    this.sprite.setScale(0.01, this.baseScale);
+    scene.tweens.add({ targets: this.sprite, scaleX: this.baseScale, duration: 220, ease: 'Back.easeOut' });
   }
 
   get alive() {
@@ -46,17 +63,22 @@ export class Unit {
     return (o.x - this.x) * this.dir - o.halfW;
   }
 
+  /**
+   * @param mult { atk, speed } 昼夜・占領エリア・強化カードをまとめた倍率
+   */
   update(dt, opponents, enemyBase, mult) {
     if (this.dead) return;
     this.t += dt;
+    this.prevX = this.x;
     if (this.slow > 0) this.slow -= dt;
     if (this.stun > 0) {
-      this.stun -= dt;
+      this.stun -= dt; // 吹き飛び中・金縛り中は動かない（絵の位置はトゥイーンにまかせる）
+      if (this.shadow) this.shadow.x = this.sprite.x;
       this.drawHp();
       return;
     }
     const range = this.def.range;
-    const inRange = opponents.filter((o) => o.alive && this.distTo(o) <= range && this.distTo(o) > -o.halfW * 2 - 20);
+    const inRange = opponents.filter((o) => o.alive && canHit(this, o) && this.distTo(o) <= range && this.distTo(o) > -o.halfW * 2 - 20);
     const baseInRange = this.distTo(enemyBase) <= range;
 
     if (inRange.length || baseInRange) {
@@ -69,18 +91,32 @@ export class Unit {
         this.cool = this.def.rate;
         this.attack(inRange, baseInRange ? enemyBase : null, mult);
       }
-      this.sprite.y = this.y;
-      this.sprite.angle = 0;
+      this.bob = 0;
     } else {
       this.fighting = false;
       this.cool = Math.max(this.cool - dt, 0);
       const sp = this.def.speed * mult.speed * (this.slow > 0 ? 0.5 : 1);
       this.x += this.dir * sp * dt;
-      // 歩き：ぴょこぴょこ
-      this.sprite.y = this.y - Math.abs(Math.sin(this.t * 9)) * 7;
-      this.sprite.angle = Math.sin(this.t * 9) * 3;
+      this.bob = 1;
     }
-    this.sprite.x = this.x + this.dir * this.lunge;
+    this.place();
+  }
+
+  /** 絵の位置。紙の人形なので、足は動かさずに体ごとぴょこぴょこ傾ける */
+  place() {
+    const s = this.sprite;
+    if (this.air) {
+      s.y = this.y + Math.sin(this.t * 3) * 8;
+      s.angle = Math.sin(this.t * 3) * 4;
+    } else if (this.bob) {
+      s.y = this.y - Math.abs(Math.sin(this.t * 9)) * 8;
+      s.angle = Math.sin(this.t * 9) * 5;
+    } else {
+      s.y = this.y;
+      s.angle = 0;
+    }
+    s.x = this.x + this.dir * this.lunge;
+    if (this.shadow) this.shadow.setPosition(s.x, LANE_Y + 4);
     this.drawHp();
   }
 
@@ -99,9 +135,9 @@ export class Unit {
 
     const ranged = this.def.range >= 100;
     for (const t of targets) {
-      let dmg = this.def.atk * mult.atk;
-      if (this.def.vsFloat && t.def?.float) dmg *= 2;
-      if (ranged) scene.shot(this, t, this.def.area);
+      let dmg = this.def.atk * this.power * mult.atk;
+      if (this.def.vsFloat && t.air) dmg *= 2;
+      if (ranged || t.air !== this.air) scene.shot(this, t, this.def.area);
       t.takeDamage(dmg, this);
       if (this.def.slow && t.def) t.slow = 2;
     }
@@ -125,6 +161,11 @@ export class Unit {
     }
   }
 
+  heal(amount) {
+    if (this.dead) return;
+    this.hp = Math.min(this.maxHp, this.hp + amount);
+  }
+
   knockback(power = 1) {
     this.stun = 0.55;
     this.fighting = false;
@@ -139,12 +180,15 @@ export class Unit {
     this.hpBar?.destroy();
     this.scene.onUnitDied(this, from);
     this.x -= this.dir * 60;
+    if (this.shadow) this.scene.tweens.add({ targets: this.shadow, alpha: 0, duration: 400, onComplete: () => this.shadow.destroy() });
+    // 紙がくるっと裏返って消える
     this.scene.tweens.add({
       targets: this.sprite,
       x: this.x,
-      y: this.y - 60,
+      y: this.y - 50,
+      scaleX: 0.01,
       alpha: 0,
-      angle: -this.dir * 120,
+      angle: -this.dir * 40,
       duration: 500,
       onComplete: () => this.sprite.destroy(),
     });
