@@ -1,7 +1,7 @@
 import { W, H, STAGES, stageBg, drawPlayerBase, drawEnemyBase } from './backgrounds.js';
 import { UNITS, ENEMIES, BATTLE_STAGES, RULES, BUILDINGS, BUILD_MAX, COMMON_CARDS, HAND_FROM_DECK, HAND_FROM_COMMON, cardInfo } from './data.js';
 import { Unit, LANE_Y, canHit } from './Unit.js';
-import { loadSave, writeSave, addUnit } from './save.js';
+import { loadSave, writeSave, addUnit, battleDeck } from './save.js';
 import { text, button, cardIcon, INK } from './ui.js';
 import { tierOf, ratingDelta, aiSkill } from './rank.js';
 import { sendPlayer } from './rankApi.js';
@@ -44,6 +44,7 @@ export class BattleScene extends Phaser.Scene {
     this.bossSpawned = false;
     this.timeLimit = this.rank ? 240 : RULES.timeLimit;
     this.drops = [];
+    this.healZones = [];
     this.tweens.timeScale = 1;
     this.time.timeScale = 1;
 
@@ -81,7 +82,7 @@ export class BattleScene extends Phaser.Scene {
       name,
       dir: name === 'player' ? 1 : -1,
       units: [],
-      money: deck ? 150 : 0,
+      money: deck ? 400 : 0,
       deck: deck ? [...deck] : null,
       hand: [],
       lv: { ballista: 0, spring: 0, dojo: 0, shrine: 0 },
@@ -461,9 +462,44 @@ export class BattleScene extends Phaser.Scene {
     });
     side.units.push(u);
     if (isPlayer) this.summoned++;
-    const who = isPlayer ? '' : `${this.rank?.name}の`;
-    if (def.skill === 'moon') this.setNight(true, `${who}${def.name}の月呼び！`);
-    if (def.skill === 'sun') this.setNight(false, `${who}${def.name}の日招き！`);
+  }
+
+  /** u から見た敵（妖怪＋風船バリスタ） */
+  foesOf(u) {
+    const foe = this.other(this.sides[u.side]);
+    return foe.ballista?.alive ? [...foe.units, foe.ballista] : foe.units;
+  }
+
+  /** シノノメの「生命の種」：地面に回復の輪ができる（同じ種類の回復は重ならず、強いほうだけ） */
+  addHealZone(side, x, r, hps, time) {
+    const g = this.add.ellipse(x, LANE_Y + 4, r * 2, 40, 0x9cff9c, 0.3).setStrokeStyle(3, 0xffffff, 0.8).setDepth(4);
+    const sprout = text(this, x, LANE_Y - 20, '🌱', 30).setOrigin(0.5).setDepth(9);
+    this.healZones.push({ side, x, r, hps, until: this.elapsed + time, parts: [g, sprout] });
+  }
+
+  updateHealZones(dt) {
+    for (const z of this.healZones) {
+      if (z.until <= this.elapsed) {
+        z.done = true;
+        for (const p of z.parts) this.tweens.add({ targets: p, alpha: 0, duration: 300, onComplete: () => p.destroy() });
+      }
+    }
+    this.healZones = this.healZones.filter((z) => !z.done);
+    for (const side of Object.values(this.sides)) {
+      for (const u of side.units) {
+        let best = 0;
+        for (const z of this.healZones) if (z.side === side.name && Math.abs(u.x - z.x) <= z.r) best = Math.max(best, z.hps);
+        if (best) u.heal(best * dt);
+      }
+    }
+  }
+
+  /** 小さな文字（会心！・見切りなど） */
+  popAt(x, y, msg, color = '#ffffff') {
+    if (this.popCount > 12) return;
+    this.popCount = (this.popCount ?? 0) + 1;
+    const t = text(this, x, y, msg, 20, color, { stroke: INK, strokeThickness: 5, fontStyle: 'bold' }).setOrigin(0.5).setDepth(260);
+    this.tweens.add({ targets: t, y: y - 30, alpha: 0, delay: 300, duration: 500, onComplete: () => (t.destroy(), this.popCount--) });
   }
 
   // ---------- UI ----------
@@ -525,10 +561,10 @@ export class BattleScene extends Phaser.Scene {
       v.bg.fillStyle(fill, 1).fillRoundedRect(-w / 2 + 1, -hh / 2 + 1, w - 2, hh - 2, 11);
       const icon = cardIcon(this, h.key, -44, 2, 62, card);
       const kind = { unit: '召喚', build: '建築', up: '強化', common: '共通' }[card.kind];
-      const t = card.kind === 'unit' ? UNITS[h.key].time : null;
-      const air = card.kind === 'unit' && UNITS[h.key].air ? '空' : '';
+      const u = card.kind === 'unit' ? UNITS[h.key] : null;
+      const tag = u ? `${u.air ? '空' : '地'}・${{ melee: '近接', mid: '中距離', far: '遠隔' }[u.reach]}` : kind;
       const name = text(this, 30, -24, card.name, card.name.length > 5 ? 15 : 18, INK, { fontStyle: 'bold' }).setOrigin(0.5);
-      const sub = text(this, 30, 4, `${kind}${air ? '・空' : ''}${t === 'day' ? ' ☀' : t === 'night' ? ' 🌙' : ''}`, 14, '#6a4a36').setOrigin(0.5);
+      const sub = text(this, 30, 4, tag, 14, '#6a4a36').setOrigin(0.5);
       const cost = text(this, 30, 28, `妖力 ${card.cost}`, 17, '#7a3a10', { fontStyle: 'bold' }).setOrigin(0.5);
       v.c.add([icon, name, sub, cost, v.shade]);
       v.parts = [icon, name, sub, cost];
@@ -547,9 +583,6 @@ export class BattleScene extends Phaser.Scene {
       const card = this.cardState(side, h.key);
       const why = this.cantUse(side, card);
       if (why) v.shade.fillStyle(0x000000, why === '妖力が足りない' ? 0.4 : 0.6).fillRoundedRect(-v.w / 2, -v.h / 2, v.w, v.h, 11);
-      // 得意な時間の妖怪は金色のふち
-      const t = card.kind === 'unit' && UNITS[h.key].time;
-      if (t && (t === 'night') === this.night) v.shade.lineStyle(4, 0xffc94a, 1).strokeRoundedRect(-v.w / 2 - 2, -v.h / 2 - 2, v.w + 4, v.h + 4, 12);
     }
   }
 
@@ -591,14 +624,16 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: b, x: to.x, y: (to.y ?? LANE_Y) - 40, duration: 180, onComplete: () => b.destroy() });
   }
 
-  burst(x, y, side) {
-    const c = this.add.circle(x, y, 20, side === 'player' ? 0xfff2b0 : 0xc08aff, 0.7).setDepth(150);
-    this.tweens.add({ targets: c, scale: 3.5, alpha: 0, duration: 300, onComplete: () => c.destroy() });
+  burst(x, y, side, scale = 3.5) {
+    const color = side === 'heal' ? 0x9cff9c : side === 'player' ? 0xfff2b0 : 0xc08aff;
+    const c = this.add.circle(x, y, 20, color, 0.7).setDepth(150);
+    this.tweens.add({ targets: c, scale, alpha: 0, duration: 300, onComplete: () => c.destroy() });
   }
 
   // ---------- 妖力のドロップ ----------
-  onUnitDied(u) {
-    const value = Math.round(u.def.reward ?? u.def.cost * RULES.dropRate);
+  onUnitDied(u, from) {
+    from?.onKill?.(u);
+    const value = Math.round((u.def.reward ?? u.def.cost * RULES.dropRate) * (from?.abil?.dropMul ?? 1)); // 妖力収奪
     if (!value) return;
     const getter = this.other(this.sides[u.side]);
     if (getter.name === 'enemy') {
@@ -692,9 +727,10 @@ export class BattleScene extends Phaser.Scene {
       for (const u of side.units) u.update(dt, opp, foe.castle, this.mult(u, side));
     }
     for (const side of [player, enemy]) {
-      side.units = side.units.filter((u) => u.alive);
+      side.units = side.units.filter((u) => !u.dead);
       this.updateBallista(side, dt);
     }
+    this.updateHealZones(dt);
     this.checkFlags();
     this.updateDrops(dt);
     for (const f of this.flags) {
@@ -718,10 +754,6 @@ export class BattleScene extends Phaser.Scene {
     const story = side.name === 'enemy' && !this.rank;
     if (story) {
       if (this.night) (atk *= RULES.nightEnemy), (speed *= 1.1); // 夜の百鬼夜行は強い
-    } else if (u.def.time) {
-      const m = (u.def.time === 'night') === this.night ? RULES.favored : RULES.unfavored;
-      atk *= m.atk;
-      speed *= m.speed;
     }
     if (this.inOwnArea(u)) speed *= RULES.areaSpeed;
     if (side.rushUntil > this.elapsed) speed *= 1.5;
@@ -731,11 +763,11 @@ export class BattleScene extends Phaser.Scene {
   spawnEnemies() {
     const sd = this.stageDef;
     const enemy = this.sides.enemy;
-    const cap = 15;
+    const cap = 20;
     sd.spawns.forEach((s, i) => {
       if (this.elapsed >= this.spawnNext[i]) {
         const speedUp = Math.max(0.75, 1 - this.elapsed / 800); // 時間がたつほど少しずつ間隔が短くなる
-        this.spawnNext[i] += s.every * speedUp;
+        this.spawnNext[i] += s.every * speedUp * (sd.pace ?? 1);
         if (enemy.units.length < cap) this.spawnEnemy(s.key);
       }
     });
@@ -772,10 +804,8 @@ export class BattleScene extends Phaser.Scene {
       let s = 1;
       if (c.kind === 'unit') {
         const d = UNITS[h.key];
-        s = 1 + d.cost / 400;
-        if (d.time && (d.time === 'night') === this.night) s += 0.6 * ai.skill;
-        if (enemyAir && (d.air || d.range >= 100)) s += 0.5 * ai.skill;
-        if ((d.skill === 'moon' && this.night) || (d.skill === 'sun' && !this.night)) s -= 0.6 * ai.skill;
+        s = 1 + d.cost / 700;
+        if (enemyAir && (d.air || d.reach !== 'melee')) s += 0.5 * ai.skill;
         if (danger) s += 0.5;
       } else if (c.kind === 'build' || c.kind === 'up') {
         const early = this.elapsed < 70 ? 0.8 : 0;
@@ -935,7 +965,7 @@ export class BattleScene extends Phaser.Scene {
     const reward = win ? 30 : 5;
     save.coins += reward;
     writeSave(save);
-    sendPlayer(r, save.deck); // サーバーがあれば成績と防衛デッキを送る
+    sendPlayer(r, battleDeck(save)); // サーバーがあれば成績と防衛デッキを送る
     const tier = tierOf(r.rating);
 
     const D = 500;

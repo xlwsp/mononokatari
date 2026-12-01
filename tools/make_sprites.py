@@ -17,7 +17,13 @@ SPRITES = {
     "maimai": "maimai02.png", "rangyo": "rangyo02.png", "gekomaru": "gekomaru02.png",
     "uroko": "uroko02.png", "kuroro": "kuroro02.png", "komori": "komori02.png",
     "kohaku": "kohaku02.png", "sinonome": "sinonome02.png", "nejimaru": "nejimaru02.png",
-    "nekomata": "nekomata02.png",
+    # 味方（進化後）
+    "siranui": "siranui02.png", "hakuouga": "hakuouga02.png", "morigarudo": "morigarudo02.png",
+    "nekomata": "nekomata02.png", "gamaberuga": "gamaberuga02.png", "kagurajika": "kagurajika02.png",
+    "yatagarasu": "yatagarasu02.png", "ryuuran": "ryuuran02.png", "mokuryuu": "mokuryuu02.png",
+    "suzurion": "suzurion02.png", "tukumogami": "tukumogami02.png", "kouryuu": "urokosinka02.png",
+    # トモシビ・マガリビは絵がまだ無いので、提灯の絵の色を変えた仮の絵
+    "tomosibi": "雑魚敵02.png", "magaribi": "雑魚敵02.png",
     # 敵（百鬼夜行）
     "zako_ghost": "雑魚敵lv1_01.png", "zako_lantern": "雑魚敵02.png",
     "oni_mask": "lv1_03.png", "kasa": "lv1_04.png", "boss1": "lv1_Boss.png",
@@ -28,6 +34,8 @@ SPRITES = {
 PAPER = {"kodama": "kodama_paper.png", "nekomata": "nekomata_paper.png"}
 # 背景（images/paper/ → images/bg/ に 1280x720 で）
 BACKGROUNDS = {"forest_day": "forest_day.png", "forest_dusk": "forest_dusk.png", "forest_night": "forest_night.png"}
+# 仮の絵の色合い（色相を回す度数）
+HUE = {"tomosibi": 35, "magaribi": -25}
 HEIGHT = 220
 BORDER = 7
 
@@ -73,7 +81,14 @@ for key, name in SPRITES.items():
     if key in PAPER:
         im = fit(trim(Image.open(SRC / "paper" / PAPER[key]).convert("RGBA")), HEIGHT)
     else:
-        im = paperize(Image.open(SRC / name).convert("RGBA"))
+        src = Image.open(SRC / name).convert("RGBA")
+        if key in HUE:
+            a = src.getchannel("A")
+            h, sat, v = src.convert("RGB").convert("HSV").split()
+            h = h.point(lambda x: (x + HUE[key] * 255 // 360) % 256)
+            src = Image.merge("HSV", (h, sat, v)).convert("RGB")
+            src.putalpha(a)
+        im = paperize(src)
     im.save(OUT / f"{key}.png", optimize=True)
 
 for key, name in BACKGROUNDS.items():

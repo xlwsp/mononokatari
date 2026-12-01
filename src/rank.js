@@ -1,5 +1,5 @@
 // ランク戦：ランク帯・レート計算・シーズン・CPUのライバル
-import { UNITS, BUILDINGS } from './data.js';
+import { UNITS, BUILDINGS, BASE_UNITS } from './data.js';
 
 export const START_RATING = 1000;
 export const RANK_UNLOCK_STAGE = 1; // 「竹やぶ」をクリアすると解放
@@ -79,7 +79,7 @@ const BOT_NAMES = [
   '一つ目小僧', 'こなきじじい', '猫又みけ', '夜行さん', '烏天狗', '雷獣ピカ', '火車', '木霊の森', '白蛇さま',
   '鈴の音', '山寺の和尚', '百目', '大入道', '影法師',
 ];
-const ALL = Object.keys(UNITS);
+const ALL = BASE_UNITS;
 /** デッキのカードとして正しいか（サーバーから来たものを確かめる） */
 export const validDeck = (d) => Array.isArray(d) && d.length >= 1 && d.length <= 10 && d.every((k) => UNITS[k] || BUILDINGS[k]) && d.some((k) => UNITS[k]);
 
@@ -99,7 +99,8 @@ export function botPool(season = currentSeason()) {
     // レートが高いCPUほど高コストの妖怪をまぜる。建築は強いCPUほど多く入れる
     pool.sort((a, b) => UNITS[a].cost * (0.5 + r()) - UNITS[b].cost * (0.5 + r()));
     const strong = Math.min(4, Math.floor((rating - 880) / 240));
-    const units = [...new Set([...pool.slice(0, 6 - strong), ...pool.slice(-strong || pool.length)])].slice(0, 6);
+    // 強いCPUほど進化した妖怪を使う
+    const units = [...new Set([...pool.slice(0, 6 - strong), ...pool.slice(-strong || pool.length)])].slice(0, 6).map((k, j) => (j < strong ? UNITS[k].evo : k));
     const builds = ['ballista', 'spring', 'dojo', 'shrine'].slice(0, 2 + Math.min(2, Math.floor((rating - 880) / 400)));
     return { id: `bot${i}`, name, rating, team: [...units, ...builds], bot: true };
   });

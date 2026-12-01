@@ -1,6 +1,6 @@
 import { W, STAGES, stageBg } from './backgrounds.js';
-import { UNITS, BUILDINGS, BATTLE_STAGES, TITLE, SUBTITLE, SHOP_PRICES, DECK_SIZE, cardInfo } from './data.js';
-import { loadSave, writeSave, addUnit, exportCode, importCode, resetSave } from './save.js';
+import { UNITS, BUILDINGS, BASE_UNITS, BATTLE_STAGES, TITLE, SUBTITLE, SHOP_PRICES, DECK_SIZE, cardInfo, evoPrice } from './data.js';
+import { loadSave, writeSave, addUnit, exportCode, importCode, resetSave, battleDeck } from './save.js';
 import { text, button, cardIcon, INK } from './ui.js';
 import { RANK_UNLOCK_STAGE, tierOf } from './rank.js';
 
@@ -32,13 +32,15 @@ export class MenuScene extends Phaser.Scene {
 
     // 編成
     this.deckTitle = text(this, 24, 205, '', 24, INK);
-    const keys = [...Object.keys(UNITS), ...Object.keys(BUILDINGS)];
+    this.evoMode = false;
+    const keys = [...BASE_UNITS, ...Object.keys(BUILDINGS)];
     this.cells = keys.map((key, i) => this.makeCell(key, cardInfo(key), 72 + (i % 9) * 142, 312 + Math.floor(i / 9) * 160));
     this.toast = text(this, W / 2, 628, '', 24, '#ffffff', { stroke: INK, strokeThickness: 6 }).setOrigin(0.5);
     this.refresh();
 
     button(this, W - 110, 690, 190, 46, '背景を見る', () => this.scene.start('preview'), { size: 18 });
     button(this, 110, 690, 190, 46, '💾 セーブ', () => this.openSavePanel(), { size: 20 });
+    this.evoBtn = button(this, 322, 690, 200, 46, '✨ 進化させる', () => this.toggleEvo(), { size: 18 });
     const rankOpen = this.save.cleared.includes(RANK_UNLOCK_STAGE);
     const tier = tierOf(this.save.rank.rating);
     const rankBtn = button(this, W / 2, 682, 360, 62, rankOpen ? `⚔ ランク戦（${tier.name}）` : '⚔ ランク戦 🔒', () => {
@@ -115,6 +117,29 @@ export class MenuScene extends Phaser.Scene {
     this.scene.start('title');
   }
 
+  toggleEvo() {
+    this.evoMode = !this.evoMode;
+    this.evoBtn.setLabel(this.evoMode ? '✨ 進化：やめる' : '✨ 進化させる').setFill(this.evoMode ? 0xffd36a : 0xfff4dc);
+    this.say(this.evoMode ? '進化させたい妖怪をタップしてね' : '');
+    this.refresh();
+  }
+
+  evolve(key) {
+    const save = this.save;
+    const u = UNITS[key];
+    if (!u?.evo) return;
+    if (save.evolved.includes(key)) return this.say(`${UNITS[u.evo].name}はもう進化しているよ`);
+    const price = evoPrice(key);
+    if (save.coins < price) return this.say(`小判が足りない（あと ${price - save.coins}）`);
+    save.coins -= price;
+    save.evolved.push(key);
+    writeSave(save);
+    this.say(`${u.name}は ${UNITS[u.evo].name} に進化した！`);
+    const cell = this.cells.find((c) => c.key === key);
+    this.tweens.add({ targets: cell.icon, scale: cell.icon.scale * 1.3, duration: 200, yoyo: true });
+    this.refresh();
+  }
+
   hasUnit() {
     return this.save.deck.some((k) => UNITS[k]);
   }
@@ -126,7 +151,7 @@ export class MenuScene extends Phaser.Scene {
     const bg = this.add.graphics();
     const icon = cardIcon(this, key, 0, -22, 76, def);
     const u = UNITS[key];
-    const time = !u ? '' : (u.air ? '空' : '') + (u.time === 'day' ? '☀' : u.time === 'night' ? '🌙' : '');
+    const time = !u ? '' : u.air ? '空' : '';
     const name = text(this, 0, 32, '', 16, INK, { fontStyle: 'bold' }).setOrigin(0.5);
     const info = text(this, 0, 56, '', 12, '#6a4a36', { align: 'center', wordWrap: { width: 126 } }).setOrigin(0.5);
     const order = text(this, -w / 2 + 12, -h / 2 + 6, '', 26, '#d9412b', { fontStyle: 'bold' });
@@ -146,6 +171,7 @@ export class MenuScene extends Phaser.Scene {
 
   tap(key) {
     const save = this.save;
+    if (this.evoMode && save.owned.includes(key)) return this.evolve(key);
     if (!BUILDINGS[key] && !save.owned.includes(key)) {
       const price = SHOP_PRICES[key];
       if (!price) return this.say(this.howToGet(key));
@@ -181,10 +207,19 @@ export class MenuScene extends Phaser.Scene {
       bg.fillStyle(n >= 0 ? 0xfff0c8 : owned ? 0xfffaf0 : 0xb8ada0, 1).fillRoundedRect(-w / 2, -h / 2, w, h, 14);
       cell.order.setText(n >= 0 ? `${n + 1}` : '');
       if (owned) {
+        // 進化していたら進化後の姿で出す
+        const evolved = this.save.evolved.includes(cell.key);
+        const show = evolved ? UNITS[cell.key].evo : cell.key;
+        if (!cell.building && cell.icon.texture.key !== show) {
+          cell.icon.setTexture(show);
+          cell.icon.setScale(Math.min(76 / cell.icon.height, (76 * 1.3) / cell.icon.width));
+        }
         cell.icon.clearTint?.();
         cell.icon.setAlpha(1);
-        cell.name.setText(`${cell.def.name} ${cell.time}`);
-        cell.info.setText(`${cell.building ? '建築' : '妖力'} ${cell.def.cost}\n${cell.def.short ?? cell.def.note}`);
+        const def = cardInfo(show);
+        cell.name.setText(`${def.name}${evolved ? '✨' : ''} ${cell.time}`);
+        if (this.evoMode && !cell.building) cell.info.setText(evolved ? '進化ずみ' : `進化：小判 ${evoPrice(cell.key)}\n→ ${UNITS[UNITS[cell.key].evo].name}`);
+        else cell.info.setText(`${cell.building ? '建築' : '妖力'} ${def.cost}\n${def.short ?? def.note}`);
       } else {
         cell.icon.setTint?.(0x222222);
         cell.icon.setAlpha(0.6); // シルエット
@@ -196,6 +231,6 @@ export class MenuScene extends Phaser.Scene {
 
   start(stage) {
     if (!this.hasUnit()) return this.say('デッキに妖怪を1体以上入れてね');
-    this.scene.start('battle', { stage, deck: [...this.save.deck] });
+    this.scene.start('battle', { stage, deck: battleDeck(this.save) });
   }
 }

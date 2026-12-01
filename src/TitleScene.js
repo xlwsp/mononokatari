@@ -1,7 +1,7 @@
 import { W, H, STAGES, stageBg, GROUND_Y, BG_FILES } from './backgrounds.js';
-import { TITLE, SUBTITLE } from './data.js';
+import { TITLE, SUBTITLE, UNITS } from './data.js';
 import { text, button, INK } from './ui.js';
-import { loadSave } from './save.js';
+import { loadSave, battleDeck } from './save.js';
 
 export class TitleScene extends Phaser.Scene {
   constructor() {
@@ -33,7 +33,7 @@ export class TitleScene extends Phaser.Scene {
     } catch {}
     // はじめての人はチュートリアルへ
     const save = loadSave();
-    if (!save.cleared.includes(0)) this.scene.start('battle', { stage: 0, deck: save.deck });
+    if (!save.cleared.includes(0)) this.scene.start('battle', { stage: 0, deck: battleDeck(save) });
     else this.scene.start('menu');
   }
 }
@@ -47,7 +47,7 @@ export class BootScene extends Phaser.Scene {
     const bar = this.add.rectangle(W / 2 - 300, H / 2, 0, 24, 0xffd36a).setOrigin(0, 0.5);
     this.load.on('progress', (p) => (bar.width = 600 * p));
     const sprites = [
-      'suzune', 'kodama', 'hakua', 'maimai', 'rangyo', 'gekomaru', 'uroko', 'kuroro', 'komori', 'kohaku', 'sinonome', 'nejimaru', 'nekomata',
+      ...Object.keys(UNITS),
       'zako_ghost', 'zako_lantern', 'oni_mask', 'kasa', 'boss1', 'fox', 'tanuki', 'boss2', 'red_oni', 'big_tanuki', 'boss3',
     ];
     for (const k of sprites) this.load.image(k, `images/sprites/${k}.png`);

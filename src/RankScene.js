@@ -1,6 +1,6 @@
 import { W, H, STAGES, stageBg } from './backgrounds.js';
 import { cardInfo } from './data.js';
-import { loadSave, writeSave } from './save.js';
+import { loadSave, writeSave, battleDeck } from './save.js';
 import { text, button, cardIcon, INK } from './ui.js';
 import { tierOf, tierProgress, seasonLabel, rollSeason, botPool, pickOpponents, validDeck } from './rank.js';
 import { sendPlayer, fetchOpponents, fetchRanking } from './rankApi.js';
@@ -32,7 +32,7 @@ export class RankScene extends Phaser.Scene {
     button(this, 1040, 668, 250, 60, '🏆 ランキング', () => this.showRanking(), { size: 22 });
 
     this.loadOpponents();
-    sendPlayer(r, this.save.deck);
+    sendPlayer(r, battleDeck(this.save));
     if (seasonMsg) this.popup('新しいシーズン！', seasonMsg);
   }
 
@@ -59,7 +59,7 @@ export class RankScene extends Phaser.Scene {
     text(this, 244, 425, `${r.wins}勝 ${r.losses}敗　最高 ${tierOf(r.best).name}（${r.best}）`, 20).setOrigin(0.5);
 
     text(this, 244, 470, 'あなたの防衛デッキ', 22, INK, { fontStyle: 'bold' }).setOrigin(0.5);
-    this.iconRow(this.save.deck, 244, 540, 64);
+    this.iconRow(battleDeck(this.save), 244, 540, 64);
     text(this, 244, 640, '今のデッキが、ほかの人と戦うときの\n相手側のデッキ（防衛デッキ）になります。\nデッキはメニューで変えられます。', 15, '#6a4a36', { align: 'center' }).setOrigin(0.5);
   }
 
@@ -107,7 +107,7 @@ export class RankScene extends Phaser.Scene {
   challenge(o) {
     if (!this.save.deck.length) return;
     const bg = BGS[Math.floor(Math.random() * BGS.length)];
-    this.scene.start('battle', { stage: 0, deck: [...this.save.deck], rank: { name: o.name, rating: o.rating, team: o.team, bg } });
+    this.scene.start('battle', { stage: 0, deck: battleDeck(this.save), rank: { name: o.name, rating: o.rating, team: o.team, bg } });
   }
 
   rename() {
@@ -116,7 +116,7 @@ export class RankScene extends Phaser.Scene {
     this.save.rank.name = name.trim().slice(0, 12) || this.save.rank.name;
     writeSave(this.save);
     this.nameText.setText(this.save.rank.name);
-    sendPlayer(this.save.rank, this.save.deck);
+    sendPlayer(this.save.rank, battleDeck(this.save));
   }
 
   async showRanking() {

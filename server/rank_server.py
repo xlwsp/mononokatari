@@ -22,7 +22,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DATA_FILE = os.path.join(HERE, 'rank_data.json')
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else int(os.environ.get('PORT', 8766))
 
-UNIT_KEYS = {'suzune', 'kodama', 'hakua', 'maimai', 'rangyo', 'gekomaru', 'uroko', 'kuroro', 'komori', 'kohaku', 'sinonome', 'nejimaru', 'nekomata'}
+UNIT_KEYS = {'kohaku', 'siranui', 'hakua', 'hakuouga', 'komori', 'morigarudo', 'kodama', 'nekomata', 'gekomaru', 'gamaberuga',
+             'sinonome', 'kagurajika', 'kuroro', 'yatagarasu', 'tomosibi', 'magaribi', 'rangyo', 'ryuuran', 'maimai', 'mokuryuu',
+             'suzune', 'suzurion', 'nejimaru', 'tukumogami', 'uroko', 'kouryuu'}
 BUILDING_KEYS = {'ballista', 'spring', 'dojo', 'shrine'}
 ID_RE = re.compile(r'^[a-z0-9]{6,24}$')
 SEASON_RE = re.compile(r'^\d{4}-\d{2}$')
