@@ -1,5 +1,5 @@
 import { W, STAGES, stageBg } from './backgrounds.js';
-import { UNITS, BUILDINGS, BASE_UNITS, BATTLE_STAGES, TITLE, SUBTITLE, SHOP_PRICES, DECK_SIZE, cardInfo, evoPrice } from './data.js';
+import { UNITS, BUILDINGS, BASE_UNITS, BATTLE_STAGES, TITLE, SUBTITLE, SHOP_PRICES, DECK_SIZE, CASTLE_SKINS, cardInfo, evoPrice } from './data.js';
 import { loadSave, writeSave, addUnit, exportCode, importCode, resetSave, battleDeck } from './save.js';
 import { text, button, cardIcon, INK } from './ui.js';
 import { RANK_UNLOCK_STAGE, tierOf } from './rank.js';
@@ -34,13 +34,20 @@ export class MenuScene extends Phaser.Scene {
     this.deckTitle = text(this, 24, 205, '', 24, INK);
     this.evoMode = false;
     const keys = [...BASE_UNITS, ...Object.keys(BUILDINGS)];
-    this.cells = keys.map((key, i) => this.makeCell(key, cardInfo(key), 72 + (i % 9) * 142, 312 + Math.floor(i / 9) * 160));
+    this.cells = keys.map((key, i) => this.makeCell(key, cardInfo(key), 66 + (i % 10) * 127, 312 + Math.floor(i / 10) * 160));
     this.toast = text(this, W / 2, 628, '', 24, '#ffffff', { stroke: INK, strokeThickness: 6 }).setOrigin(0.5);
     this.refresh();
 
     button(this, W - 110, 690, 190, 46, '背景を見る', () => this.scene.start('preview'), { size: 18 });
     button(this, 110, 690, 190, 46, '💾 セーブ', () => this.openSavePanel(), { size: 20 });
     this.evoBtn = button(this, 322, 690, 200, 46, '✨ 進化させる', () => this.toggleEvo(), { size: 18 });
+    // 城の見た目（スキン）：押すたびに切りかえ。持っていないものは小判で買う
+    this.castleImg = this.add.image(W - 300, 690, this.save.skin).setOrigin(0.5);
+    this.castleImg.setScale(54 / this.castleImg.height);
+    this.skinBtn = button(this, W - 300, 690, 160, 46, '', () => this.nextSkin(), { size: 16 });
+    this.skinBtn.add(this.castleImg.setPosition(-58, 0));
+    this.skinShow = this.save.skin;
+    this.drawSkin();
     const rankOpen = this.save.cleared.includes(RANK_UNLOCK_STAGE);
     const tier = tierOf(this.save.rank.rating);
     const rankBtn = button(this, W / 2, 682, 360, 62, rankOpen ? `⚔ ランク戦（${tier.name}）` : '⚔ ランク戦 🔒', () => {
@@ -140,20 +147,63 @@ export class MenuScene extends Phaser.Scene {
     this.refresh();
   }
 
+  /** 城のスキン：次の見た目を見せる。持っていれば使う、持っていなければ2回目のタップで買う */
+  nextSkin() {
+    const save = this.save;
+    const keys = Object.keys(CASTLE_SKINS);
+    const cur = this.skinShow;
+    if (!save.skins.includes(cur) && this.skinAsk === cur) {
+      const price = CASTLE_SKINS[cur].price;
+      if (save.coins < price) return this.say(`小判が足りない（あと ${price - save.coins}）`);
+      save.coins -= price;
+      save.skins.push(cur);
+      save.skin = cur;
+      writeSave(save);
+      this.say(`城が「${CASTLE_SKINS[cur].name}」になった！`);
+      this.skinAsk = null;
+      return this.refresh();
+    }
+    const next = keys[(keys.indexOf(cur) + 1) % keys.length];
+    this.skinShow = next;
+    if (save.skins.includes(next)) {
+      save.skin = next;
+      writeSave(save);
+      this.say(`城：${CASTLE_SKINS[next].name}`);
+      this.skinAsk = null;
+    } else {
+      this.skinAsk = next;
+      this.say(`「${CASTLE_SKINS[next].name}」小判 ${CASTLE_SKINS[next].price}。もう一度押すと買う（ほかを見るなら少し待ってね）`);
+      this.time.delayedCall(2500, () => {
+        if (this.skinAsk !== next) return;
+        this.skinAsk = null;
+        this.skinShow = save.skin; // 買わなかったら今の城にもどす
+        this.refresh();
+      });
+    }
+    this.refresh();
+  }
+
+  drawSkin() {
+    const show = this.skinShow ?? this.save.skin;
+    this.castleImg.setTexture(show).setScale(40 / this.castleImg.height);
+    this.castleImg.setAlpha(this.save.skins.includes(show) ? 1 : 0.55);
+    this.skinBtn.setLabel(this.save.skins.includes(show) ? `   🏯 ${CASTLE_SKINS[show].name}` : `   🔒 小判${CASTLE_SKINS[show].price}`);
+  }
+
   hasUnit() {
     return this.save.deck.some((k) => UNITS[k]);
   }
 
   makeCell(key, def, x, y) {
     const c = this.add.container(x, y);
-    const w = 134;
+    const w = 120;
     const h = 150;
     const bg = this.add.graphics();
-    const icon = cardIcon(this, key, 0, -22, 76, def);
+    const icon = cardIcon(this, key, 0, -22, 70, def);
     const u = UNITS[key];
     const time = !u ? '' : u.air ? '空' : '';
     const name = text(this, 0, 32, '', 16, INK, { fontStyle: 'bold' }).setOrigin(0.5);
-    const info = text(this, 0, 56, '', 12, '#6a4a36', { align: 'center', wordWrap: { width: 126 } }).setOrigin(0.5);
+    const info = text(this, 0, 56, '', 12, '#6a4a36', { align: 'center', wordWrap: { width: 114, useAdvancedWrap: true } }).setOrigin(0.5);
     const order = text(this, -w / 2 + 12, -h / 2 + 6, '', 26, '#d9412b', { fontStyle: 'bold' });
     c.add([bg, icon, name, info, order]);
     c.setSize(w, h).setInteractive({ useHandCursor: true });
@@ -197,6 +247,7 @@ export class MenuScene extends Phaser.Scene {
 
   refresh() {
     this.coinText.setText(`小判 ${this.save.coins}`);
+    if (this.castleImg) this.drawSkin();
     this.deckTitle.setText(`デッキ ${this.save.deck.length}/${DECK_SIZE}枚（タップで入れる／外す）　バトルでは毎回ここから3枚＋共通カード2枚が出る`);
     for (const cell of this.cells) {
       const owned = cell.building || this.save.owned.includes(cell.key);
@@ -212,7 +263,7 @@ export class MenuScene extends Phaser.Scene {
         const show = evolved ? UNITS[cell.key].evo : cell.key;
         if (!cell.building && cell.icon.texture.key !== show) {
           cell.icon.setTexture(show);
-          cell.icon.setScale(Math.min(76 / cell.icon.height, (76 * 1.3) / cell.icon.width));
+          cell.icon.setScale(Math.min(70 / cell.icon.height, (70 * 1.3) / cell.icon.width));
         }
         cell.icon.clearTint?.();
         cell.icon.setAlpha(1);

@@ -101,7 +101,8 @@ export function botPool(season = currentSeason()) {
     const strong = Math.min(4, Math.floor((rating - 880) / 240));
     // 強いCPUほど進化した妖怪を使う
     const units = [...new Set([...pool.slice(0, 6 - strong), ...pool.slice(-strong || pool.length)])].slice(0, 6).map((k, j) => (j < strong ? UNITS[k].evo : k));
-    const builds = ['ballista', 'spring', 'dojo', 'shrine'].slice(0, 2 + Math.min(2, Math.floor((rating - 880) / 400)));
+    const others = ['ballista', 'cannon', 'kama', 'obake', 'dojo', 'shrine'].sort(() => r() - 0.5);
+    const builds = ['spring', ...others].slice(0, 2 + Math.min(2, Math.floor((rating - 880) / 400)));
     return { id: `bot${i}`, name, rating, team: [...units, ...builds], bot: true };
   });
 }

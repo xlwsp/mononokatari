@@ -1,6 +1,6 @@
 // バトル中の妖怪1体（ペーパークラフトの切り絵が、ぴょこぴょこ動く）
 // 特殊能力は「ユニット性能仕様書」の通り（data.js の abil）
-import { DIST, SPEED } from './data.js';
+import { DIST, SPEED, UNIT_SIZE, ENEMY_SPEED } from './data.js';
 
 export const LANE_Y = 592; // 地上の妖怪の足もと
 export const AIR_Y = 430; // 空を飛ぶ妖怪の足もと
@@ -29,7 +29,7 @@ export class Unit {
     // 仕様書の数字（妖怪）は画面の大きさに直す。百鬼夜行は px のまま
     const spec = !!def.no;
     this.range = def.range * (spec ? DIST : 1);
-    this.speed = def.speed * (spec ? SPEED : 1);
+    this.speed = def.speed * (spec ? SPEED : ENEMY_SPEED);
     this.radius = (def.radius ?? 0) * (spec ? DIST : 1);
     this.reach = def.reach ?? (def.range >= 100 ? 'mid' : 'melee');
     this.dist = (v) => v * (spec ? DIST : 1);
@@ -53,9 +53,9 @@ export class Unit {
     this.lunge = 0;
     this.t = Math.random() * 10;
 
-    if (this.air) this.shadow = scene.add.ellipse(x, LANE_Y + 4, 70, 16, 0x000000, 0.22).setDepth(9);
+    if (this.air) this.shadow = scene.add.ellipse(x, LANE_Y + 4, 52, 12, 0x000000, 0.22).setDepth(9);
     this.sprite = scene.add.image(x, this.y, key).setOrigin(0.5, 1).setDepth((this.air ? 60 : 10) + this.y / 10);
-    const size = def.size ?? 95;
+    const size = (def.size ?? 95) * UNIT_SIZE;
     this.baseScale = size / this.sprite.height;
     this.sprite.setScale(this.baseScale).setFlipX(!!opts.flip);
     this.baseTint = opts.tint ?? def.tint ?? null;
@@ -370,7 +370,7 @@ export class Unit {
     const g = this.hpBar;
     g.clear();
     if (this.hp >= this.maxHp && !this.def.boss && !this.shield) return;
-    const w = this.def.boss ? 140 : 56;
+    const w = this.def.boss ? 110 : 44;
     const x = this.x - w / 2;
     const y = this.y - this.sprite.displayHeight - (this.def.boss ? 18 : 8);
     g.fillStyle(0x3a2416, 1).fillRect(x - 2, y - 2, w + 4, this.def.boss ? 12 : 8);

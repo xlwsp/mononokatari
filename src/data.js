@@ -8,7 +8,9 @@
 export const TITLE = 'モノノカタリ';
 export const SUBTITLE = '-天下統一-';
 export const DIST = 0.6;
-export const SPEED = 2.5;
+export const SPEED = 1.5;
+export const UNIT_SIZE = 0.75; // 絵の大きさの倍率（マップに対して小さめに）
+export const ENEMY_SPEED = 0.8; // 百鬼夜行の速さの倍率
 
 const G = { air: false };
 const A = { air: true };
@@ -76,7 +78,7 @@ export const BATTLE_STAGES = [
     spawns: [{ key: 'kasa', start: 10, every: 12 }, { key: 'zako_ghost', start: 50, every: 18 }],
   },
   {
-    name: '鎮守の森', bg: 'forest', baseHp: 21000, power: 1.6, reward: 150, unlock: 'maimai',
+    name: '鎮守の森', bg: 'forest', baseHp: 21000, power: 1.8, reward: 150, unlock: 'maimai',
     spawns: [
       { key: 'zako_ghost', start: 3, every: 6 },
       { key: 'zako_lantern', start: 15, every: 10 },
@@ -86,7 +88,7 @@ export const BATTLE_STAGES = [
     boss: 'boss1', bossAt: 0.5,
   },
   {
-    name: '川辺の村', bg: 'riverside', baseHp: 30000, power: 1.6, pace: 0.75, reward: 250, unlock: 'gekomaru',
+    name: '川辺の村', bg: 'riverside', baseHp: 30000, power: 2.2, pace: 0.75, reward: 250, unlock: 'gekomaru',
     spawns: [
       { key: 'zako_ghost', start: 3, every: 7 },
       { key: 'zako_lantern', start: 10, every: 11 },
@@ -97,7 +99,7 @@ export const BATTLE_STAGES = [
     boss: 'boss2', bossAt: 0.5,
   },
   {
-    name: '山寺', bg: 'temple', baseHp: 36000, power: 1.6, pace: 0.75, reward: 400, unlock: 'tomosibi',
+    name: '山寺', bg: 'temple', baseHp: 36000, power: 2.15, pace: 0.75, reward: 400, unlock: 'tomosibi',
     spawns: [
       { key: 'zako_lantern', start: 3, every: 7 },
       { key: 'oni_mask', start: 15, every: 15 },
@@ -118,15 +120,32 @@ export const SHOP_PRICES = { kohaku: 300, kuroro: 350, komori: 400, uroko: 500, 
 // 自分の城の後ろ（建築エリア）に建てる。建てると、デッキのそのカードは「〇〇強化」カードに変わる（Lv3まで）
 // air: 風船で空に浮かぶ防衛建築（占領エリアが広がると前に進む）
 export const BUILDINGS = {
+  // --- 空に浮かぶ防衛建築（風船） ---
   ballista: {
     name: '風船バリスタ', icon: '🎈', air: true, cost: [320, 260, 380],
     note: '風船で浮かぶ弓。空も地上も撃つ', short: '空も地上も撃つ',
     lv: [{ hp: 2700, atk: 156, rate: 1.6, range: 340 }, { hp: 3900, atk: 240, rate: 1.35, range: 370 }, { hp: 5100, atk: 348, rate: 1.1, range: 400 }],
   },
+  cannon: {
+    name: 'ドカン砲', icon: '💣', air: true, cost: [380, 300, 450],
+    note: '遠くの地上の敵に、まとめて砲弾', short: '地上を範囲攻撃',
+    lv: [{ hp: 2400, atk: 260, rate: 3.2, range: 430, radius: 80 }, { hp: 3400, atk: 380, rate: 2.9, range: 460, radius: 95 }, { hp: 4600, atk: 540, rate: 2.6, range: 490, radius: 110 }],
+  },
+  kama: {
+    name: '火吹き釜', icon: '🔥', air: true, cost: [360, 300, 450],
+    note: '炎をレーザーのように吹く。近くの敵をまとめて焼く', short: '近くを炎で焼く',
+    lv: [{ hp: 3000, dps: 220, rate: 3.2, time: 1.2, range: 250 }, { hp: 4200, dps: 330, rate: 3.0, time: 1.3, range: 280 }, { hp: 5600, dps: 460, rate: 2.8, time: 1.4, range: 310 }],
+  },
+  // --- 城の後ろ（裏）に建てる建物 ---
   spring: {
-    name: '妖力の泉', icon: '⛲', cost: [240, 240, 360],
-    note: '妖力がたまるのが速くなる', short: '妖力が速くたまる',
-    lv: [{ rate: 10 }, { rate: 20 }, { rate: 30 }],
+    name: '妖力ポンプ', icon: '⚙', cost: [240, 240, 360],
+    note: '妖力がたまるのが速くなり、たくさんためられる', short: '妖力が速く・多く',
+    lv: [{ rate: 8, max: 600 }, { rate: 16, max: 1200 }, { rate: 26, max: 1800 }],
+  },
+  obake: {
+    name: 'おばけ屋敷', icon: '👻', cost: [300, 280, 420],
+    note: '霊がひとりでに出てくる。強化すると霊が強くなる', short: '霊が自動で出る',
+    lv: [{ every: 12, power: 1 }, { every: 11, power: 1.6 }, { every: 10, power: 2.4 }],
   },
   dojo: {
     name: '修行場', icon: '⛩', cost: [350, 320, 480],
@@ -138,6 +157,18 @@ export const BUILDINGS = {
     note: '城と、自分の占領エリアの味方を回復', short: '城と味方を回復',
     lv: [{ castle: 30, heal: 0.015 }, { castle: 54, heal: 0.025 }, { castle: 78, heal: 0.035 }],
   },
+};
+// おばけ屋敷から出る霊（空・近接。強さは屋敷のレベルの power 倍）。一度に出ていられるのは SPIRIT_MAX 体まで
+export const SPIRIT = { no: 'spirit', name: '霊', air: true, reach: 'melee', form: 'single', cost: 0, hp: 500, atk: 60, rate: 1.5, range: 70, speed: 22, abil: {} };
+export const SPIRIT_MAX = 4;
+export const AIR_BUILDS = ['kama', 'ballista', 'cannon']; // 前から順に並ぶ
+export const GROUND_BUILDS = ['spring', 'obake', 'dojo', 'shrine'];
+
+// 自分の城の見た目（スキン）。price は小判（仮）
+export const CASTLE_SKINS = {
+  castle_default: { name: 'いつもの城', price: 0 },
+  castle_skin1: { name: '洋風の城', price: 800 },
+  castle_skin2: { name: '天守閣', price: 1200 },
 };
 export const BUILD_MAX = 3;
 
@@ -165,12 +196,13 @@ export function cardInfo(key) {
 export const RULES = {
   playerBaseHp: 18000,
   baseDamage: 0.5, // 城へのダメージは半分（城は固い）
-  timeLimit: 300, // 5分
+  timeLimit: 420, // 7分
+  handDelay: 2.5, // カードを使ってから、次の5枚が出るまでの秒
   dayNightSeconds: 60, // 昼夜が入れ替わる間隔
   duskSeconds: 10, // 夜になる前の夕方（建てるなら今のうち）
   nightEnemy: 1.25, // 夜は百鬼夜行（ストーリーの敵）が強くなる
-  yoryokuRate: 60, // 妖力が1秒にたまる量（妖力の泉で増える）
-  yoryokuMax: 3000,
+  yoryokuRate: 40, // 妖力が1秒にたまる量（妖力ポンプで増える）
+  yoryokuMax: 1200, // ためられる上限（妖力ポンプで増える）
   dropRate: 0.35, // 倒した敵のコストのうち、妖力として落ちる割合
   dropLife: 9, // 落ちた妖力が消えるまでの秒
   areaSpeed: 1.3, // 自分の占領エリアでは移動が速い

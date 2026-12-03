@@ -1,4 +1,4 @@
-import { STARTER_UNITS, UNITS, BUILDINGS, DECK_SIZE } from './data.js';
+import { STARTER_UNITS, UNITS, BUILDINGS, DECK_SIZE, CASTLE_SKINS } from './data.js';
 import { newRankData } from './rank.js';
 
 const KEY = 'mononokatari_save_v2';
@@ -25,7 +25,10 @@ export function loadSave() {
   deck = [...new Set(deck)].filter((k) => isCard(k) && have.includes(k)).slice(0, DECK_SIZE);
   if (deck.length < 3) deck = defaultDeck(owned);
   const rank = { ...newRankData(), ...(s.rank || {}) };
-  return { coins: s.coins || 0, cleared: s.cleared || [], owned, evolved, deck, rank };
+  // 城の見た目（スキン）
+  const skins = [...new Set(['castle_default', ...(s.skins || [])])].filter((k) => CASTLE_SKINS[k]);
+  const skin = skins.includes(s.skin) ? s.skin : 'castle_default';
+  return { coins: s.coins || 0, cleared: s.cleared || [], owned, evolved, deck, rank, skins, skin };
 }
 
 export function writeSave(save) {
@@ -49,7 +52,7 @@ export function battleDeck(save) {
 const CODE_PREFIX = 'MONO1-';
 
 export function exportCode(save) {
-  const data = { c: save.coins, cl: save.cleared, o: save.owned, e: save.evolved, d: save.deck, r: save.rank };
+  const data = { c: save.coins, cl: save.cleared, o: save.owned, e: save.evolved, d: save.deck, r: save.rank, s: save.skins, sk: save.skin };
   return CODE_PREFIX + btoa(JSON.stringify(data));
 }
 
@@ -60,7 +63,7 @@ export function importCode(code) {
     if (!raw.startsWith(CODE_PREFIX)) return null;
     const d = JSON.parse(atob(raw.slice(CODE_PREFIX.length)));
     if (typeof d.c !== 'number' || !Array.isArray(d.cl) || !Array.isArray(d.o)) return null;
-    localStorage.setItem(KEY, JSON.stringify({ coins: d.c, cleared: d.cl, owned: d.o, evolved: d.e, deck: d.d, team: d.t, rank: d.r }));
+    localStorage.setItem(KEY, JSON.stringify({ coins: d.c, cleared: d.cl, owned: d.o, evolved: d.e, deck: d.d, team: d.t, rank: d.r, skins: d.s, skin: d.sk }));
     return loadSave();
   } catch {
     return null;

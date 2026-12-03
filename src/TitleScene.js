@@ -1,6 +1,6 @@
-import { W, H, STAGES, stageBg, GROUND_Y, BG_FILES } from './backgrounds.js';
-import { TITLE, SUBTITLE, UNITS } from './data.js';
-import { text, button, INK } from './ui.js';
+import { W, H, BG_FILES } from './backgrounds.js';
+import { UNITS } from './data.js';
+import { button } from './ui.js';
 import { loadSave, battleDeck } from './save.js';
 
 export class TitleScene extends Phaser.Scene {
@@ -10,16 +10,9 @@ export class TitleScene extends Phaser.Scene {
 
   create() {
     this.going = false;
-    stageBg(this, STAGES[0], true);
-    const cast = ['kohaku', 'hakua', 'kodama', 'nekomata', 'sinonome', 'kuroro'];
-    cast.forEach((k, i) => {
-      const img = this.add.image(260 + i * 160, GROUND_Y + 90, k).setOrigin(0.5, 1);
-      img.setScale(120 / img.height);
-      this.tweens.add({ targets: img, y: img.y - 12, duration: 500, yoyo: true, repeat: -1, delay: i * 120, ease: 'Sine.easeInOut' });
-    });
-    text(this, W / 2, 200, TITLE, 110, '#ffffff', { stroke: INK, strokeThickness: 14, fontStyle: 'bold' }).setOrigin(0.5);
-    text(this, W / 2, 300, SUBTITLE, 52, '#ffd36a', { stroke: INK, strokeThickness: 10, fontStyle: 'bold' }).setOrigin(0.5);
-    const start = button(this, W / 2, 425, 340, 90, 'ゲームスタート', () => this.go(), { size: 36, fill: 0xffd36a });
+    // タイトルの絵（ロゴ入り）
+    this.add.image(W / 2, H / 2, 'title').setDisplaySize(W, H);
+    const start = button(this, W / 2, 560, 340, 90, 'ゲームスタート', () => this.go(), { size: 36, fill: 0xffd36a });
     this.tweens.add({ targets: start, scale: 1.06, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
   }
 
@@ -51,13 +44,16 @@ export class BootScene extends Phaser.Scene {
       'zako_ghost', 'zako_lantern', 'oni_mask', 'kasa', 'boss1', 'fox', 'tanuki', 'boss2', 'red_oni', 'big_tanuki', 'boss3',
     ];
     for (const k of sprites) this.load.image(k, `images/sprites/${k}.png`);
+    // 城と建物の絵、タイトル
+    for (const k of ['castle_default', 'castle_skin1', 'castle_skin2', 'castle_enemy', 'spring', 'obake', 'kama']) this.load.image(k, `images/sprites/${k}.png`);
+    this.load.image('title', 'images/sprites/title.jpg');
     for (const [k, file] of Object.entries(BG_FILES)) this.load.image(k, `images/bg/${file}`);
   }
 
   create() {
     // 確認用：?battle=0 でステージ1にすぐ入る（&auto=1 で自動でカードを使う、&deck=a,b でデッキ指定）
     const q = new URLSearchParams(location.search);
-    if (q.has('battle')) this.scene.start('battle', { stage: Number(q.get('battle')) || 0, deck: (q.get('deck') || 'kodama,suzune,hakua,ballista,spring,dojo,shrine').split(','), auto: q.get('auto') === '1' });
+    if (q.has('battle')) this.scene.start('battle', { stage: Number(q.get('battle')) || 0, deck: (q.get('deck') || 'kodama,suzune,hakua,ballista,cannon,kama,spring,obake,dojo,shrine').split(','), auto: q.get('auto') === '1', power: Number(q.get('power')) || 0 });
     else this.scene.start('title');
   }
 }

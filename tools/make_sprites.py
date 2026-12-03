@@ -34,6 +34,13 @@ SPRITES = {
 PAPER = {"kodama": "kodama_paper.png", "nekomata": "nekomata_paper.png"}
 # 背景（images/paper/ → images/bg/ に 1280x720 で）
 BACKGROUNDS = {"forest_day": "forest_day.png", "forest_dusk": "forest_dusk.png", "forest_night": "forest_night.png"}
+# 城と建物（もうペーパークラフトの絵なので、切り抜いて縮めるだけ）。キー: (images/paper/ のファイル, 高さ)
+#   spring = 妖力ポンプ（中のキーは前の「妖力の泉」のまま）
+ART = {
+    "castle_default": ("castle_default.png", 300), "castle_skin1": ("castle_skin1.png", 300),
+    "castle_skin2": ("castle_skin2.png", 300), "castle_enemy": ("castle_enemy.png", 300),
+    "spring": ("pump.png", 180), "obake": ("obake.png", 180), "kama": ("kama.png", 220),
+}
 # 仮の絵の色合い（色相を回す度数）
 HUE = {"tomosibi": 35, "magaribi": -25}
 HEIGHT = 220
@@ -44,7 +51,7 @@ GRAIN = Image.effect_noise((256, 256), 18).convert("L").filter(ImageFilter.Gauss
 
 
 def trim(im):
-    return im.crop(im.getchannel("A").getbbox())
+    return im.crop(im.getchannel("A").point(lambda a: 255 if a > 60 else 0).getbbox())
 
 
 def fit(im, h):
@@ -97,6 +104,17 @@ for key, name in BACKGROUNDS.items():
     left = (im.width - 1280) // 2
     im.crop((left, 0, left + 1280, 720)).save(BG / f"{key}.jpg", quality=86)
 
-title = Image.open(SRC / "titlegamen.png").convert("RGB").resize((1280, 720), Image.LANCZOS)
-title.save(OUT / "title.jpg", quality=85)
-print("done", len(SPRITES), "sprites,", len(BACKGROUNDS), "backgrounds")
+for key, (name, h) in ART.items():
+    fit(trim(Image.open(SRC / "paper" / name).convert("RGBA")), h).save(OUT / f"{key}.png", optimize=True)
+
+# タイトル画面（ゲームの中）と、リンクを貼ったときのサムネイル・スマホ縦向きの画面（ゲームの外）
+wide = Image.open(SRC / "paper" / "title_wide.png").convert("RGB")
+wide.resize((1280, 720), Image.LANCZOS).save(OUT / "title.jpg", quality=86)
+th = fit(wide.convert("RGBA"), 675).convert("RGB")
+left = (th.width - 1200) // 2
+th.crop((left, 0, left + 1200, 630)).save(SRC / "thumb.jpg", quality=86)
+tall = Image.open(SRC / "paper" / "title_tall.png").convert("RGB")
+tall.resize((540, 960), Image.LANCZOS).save(SRC / "title_tall.jpg", quality=84)
+# アイコン（ロゴの部分を正方形に）
+tall.crop((0, 120, 941, 1061)).resize((512, 512), Image.LANCZOS).save(SRC / "icon.png", optimize=True)
+print("done", len(SPRITES), "sprites,", len(ART), "art,", len(BACKGROUNDS), "backgrounds")

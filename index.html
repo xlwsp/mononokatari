@@ -4,17 +4,28 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>モノノカタリ -天下統一-</title>
+    <meta name="description" content="妖怪のカードをえらんで、百鬼夜行から天下を取ろう。ペーパークラフト風のブラウザゲーム。" />
+    <meta property="og:title" content="モノノカタリ -天下統一-" />
+    <meta property="og:description" content="妖怪のカードをえらんで、百鬼夜行から天下を取ろう。" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://xlwsp.github.io/mononokatari/" />
+    <meta property="og:image" content="https://xlwsp.github.io/mononokatari/images/thumb.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="https://xlwsp.github.io/mononokatari/images/thumb.jpg" />
+    <link rel="icon" href="images/icon.png" />
+    <link rel="apple-touch-icon" href="images/icon.png" />
     <style>
       html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
       #game { width: 100vw; height: 100vh; }
-      #rotate { display: none; position: fixed; inset: 0; background: #1b1530; color: #fff;
-        font: bold 24px 'Hiragino Maru Gothic ProN', sans-serif; align-items: center; justify-content: center; text-align: center; }
+      #rotate { display: none; position: fixed; inset: 0; background: #1b1530 url(images/title_tall.jpg) center / cover no-repeat; color: #fff;
+        font: bold 24px 'Hiragino Maru Gothic ProN', sans-serif; align-items: flex-end; justify-content: center; text-align: center; }
+      #rotate span { margin-bottom: 12vh; padding: 14px 26px; border-radius: 18px; background: rgba(58, 36, 22, 0.8); border: 3px solid #fff4dc; }
       @media (orientation: portrait) and (pointer: coarse) { #rotate { display: flex; } }
     </style>
   </head>
   <body>
     <div id="game"></div>
-    <div id="rotate">スマホを横にしてね 📱↻</div>
+    <div id="rotate"><span>スマホを横にしてね 📱↻</span></div>
     <script src="lib/phaser.min.js"></script>
     <script type="module" src="src/main.js"></script>
   </body>

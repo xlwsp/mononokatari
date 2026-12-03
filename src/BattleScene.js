@@ -1,18 +1,29 @@
-import { W, H, STAGES, stageBg, drawPlayerBase, drawEnemyBase } from './backgrounds.js';
-import { UNITS, ENEMIES, BATTLE_STAGES, RULES, BUILDINGS, BUILD_MAX, COMMON_CARDS, HAND_FROM_DECK, HAND_FROM_COMMON, cardInfo } from './data.js';
+import { W, H, STAGES, stageBg } from './backgrounds.js';
+import { UNITS, ENEMIES, BATTLE_STAGES, RULES, BUILDINGS, BUILD_MAX, COMMON_CARDS, HAND_FROM_DECK, HAND_FROM_COMMON, cardInfo, SPIRIT, SPIRIT_MAX, AIR_BUILDS, GROUND_BUILDS } from './data.js';
 import { Unit, LANE_Y, canHit } from './Unit.js';
 import { loadSave, writeSave, addUnit, battleDeck } from './save.js';
 import { text, button, cardIcon, INK } from './ui.js';
 import { tierOf, ratingDelta, aiSkill } from './rank.js';
 import { sendPlayer } from './rankApi.js';
 
-// 画面の配置：左に自分の城（その後ろが建築エリア）、右に敵の城。間に旗が3本
-const PLAYER_CASTLE_X = 285;
-const ENEMY_CASTLE_X = 1170;
-const FLAG_XS = [525, 725, 925];
-const BUILD_SLOTS = { spring: 48, dojo: 118, shrine: 188 }; // 建築エリアの地上の建物
-const BALLOON_Y = 300; // 風船バリスタの高さ
+// マップは画面2枚ぶんの横長（ドラッグ・ホイール・矢印キー・上の小さい地図でスクロール）
+// 左に自分の城（その後ろが建築エリア）、右に敵の城。間に旗が3本
+export const WORLD_W = W * 2;
+const PLAYER_CASTLE_X = 520;
+const ENEMY_CASTLE_X = WORLD_W - 520;
+const FLAG_XS = [900, 1280, 1660];
+const BUILD_XS = [70, 170, 270, 370]; // 建築エリアの地上の建物（GROUND_BUILDS の順。敵は左右反対）
+// 風船の防衛建築：占領エリアの先端から off だけ後ろに、高さ y で浮かぶ
+const AIR_SLOT = { kama: { off: 50, y: 340 }, ballista: { off: 170, y: 300 }, cannon: { off: 290, y: 262 } };
 const PANEL_Y = 616;
+const TUT_Y = 190; // チュートリアルの吹き出し
+const MM = { x: 340, y: 84, w: 600, h: 26 }; // 上の小さい地図
+/** 画面に固定する（スクロールしても動かない UI） */
+const fix = (o) => {
+  o.setScrollFactor(0);
+  if (o.list) o.list.forEach(fix);
+  return o;
+};
 const COLORS = { player: 0x4f7fd0, enemy: 0xc0584a };
 const RANK_TINT = 0xc9a8ff;
 
@@ -26,8 +37,10 @@ export class BattleScene extends Phaser.Scene {
     this.stageDef = BATTLE_STAGES[this.stageIndex];
     this.rank = data.rank ?? null; // ランク戦の相手 { name, rating, team(=デッキ), bg }
     if (this.rank) this.stageDef = { name: 'ランク戦', bg: this.rank.bg, baseHp: RULES.playerBaseHp, spawns: [] };
+    if (data.power) this.stageDef = { ...this.stageDef, power: data.power }; // 確認用
     this.deck = data.deck;
     this.auto = data.auto;
+    this.skin = data.skin ?? loadSave().skin ?? 'castle_default';
   }
 
   create() {
@@ -42,7 +55,7 @@ export class BattleScene extends Phaser.Scene {
     this.collected = 0;
     this.spawnNext = sd.spawns.map((s) => s.start);
     this.bossSpawned = false;
-    this.timeLimit = this.rank ? 240 : RULES.timeLimit;
+    this.timeLimit = this.rank ? 330 : RULES.timeLimit;
     this.drops = [];
     this.healZones = [];
     this.tweens.timeScale = 1;
@@ -50,10 +63,12 @@ export class BattleScene extends Phaser.Scene {
 
     // 背景（昼・夕方・夜を重ねて、透明度で切り替える）
     const stage = STAGES.find((s) => s.key === sd.bg) ?? STAGES[0];
-    this.dayBg = stageBg(this, stage, false).setDepth(0);
-    this.duskBg = stageBg(this, stage, 'dusk')?.setDepth(0).setAlpha(0);
-    this.nightBg = stageBg(this, stage, true).setDepth(0).setAlpha(0);
+    this.dayBg = this.wideBg(stage, false);
+    this.duskBg = this.wideBg(stage, 'dusk')?.setAlpha(0);
+    this.nightBg = this.wideBg(stage, true).setAlpha(0);
     this.areaGfx = this.add.graphics().setDepth(2);
+    this.cameras.main.setBounds(0, 0, WORLD_W, H);
+    if (!this.textures.exists('spirit')) this.makeSpiritTexture();
 
     // 両陣営
     this.sides = {
@@ -62,14 +77,16 @@ export class BattleScene extends Phaser.Scene {
     };
     this.sides.player.ai = this.auto ? { think: 1, skill: 0.8, wait: 0 } : null;
     if (this.rank) this.sides.enemy.ai = { think: 2, skill: aiSkill(this.rank.rating), wait: 0 };
-    this.drawBuildArea();
+    this.drawBuildArea(this.sides.player);
+    if (this.rank) this.drawBuildArea(this.sides.enemy);
 
     // 旗
     this.flags = FLAG_XS.map((x, i) => this.makeFlag(x, i));
     this.redrawArea();
 
     this.makeUI();
-    this.drawHand(this.sides.player);
+    this.setupCamera();
+    this.newHand(this.sides.player);
     if (this.sides.enemy.deck) this.newHand(this.sides.enemy);
     if (this.rank) this.banner(`${this.rank.name}（${tierOf(this.rank.rating).name}）`, '⚔ ランク戦 開始！');
     else this.banner(`${sd.name}`, 'たたかい開始！');
@@ -85,11 +102,13 @@ export class BattleScene extends Phaser.Scene {
       money: deck ? 400 : 0,
       deck: deck ? [...deck] : null,
       hand: [],
-      lv: { ballista: 0, spring: 0, dojo: 0, shrine: 0 },
+      handAt: 0, // この時間になったら次の5枚が出る
+      lv: Object.fromEntries(Object.keys(BUILDINGS).map((k) => [k, 0])),
       atkBuff: 0,
       hpBuff: 0,
-      ballista: null,
+      defs: {}, // 風船の防衛建築
       buildGfx: {},
+      spiritTimer: 3,
     };
     side.castle = this.makeCastle(side, castleX, hp);
     return side;
@@ -100,25 +119,17 @@ export class BattleScene extends Phaser.Scene {
   }
 
   makeCastle(side, x, hp) {
-    // 城の絵を一度テクスチャにして、紙のふち（白い光）をつける
-    const shrine = side.name === 'player' || this.rank;
-    const key = shrine ? 'castle_shrine' : 'castle_gate';
-    if (!this.textures.exists(key)) {
-      const g = shrine ? drawPlayerBase(this, 200) : drawEnemyBase(this, 200);
-      g.generateTexture(key, 400, 640);
-      g.destroy();
-    }
-    const gfx = this.add.image(x, 0, key).setOrigin(0.5, 0).setDepth(5);
-    gfx.setFlipX(side.name === 'player'); // 自分の城は鳥居が前（右）に来るように反転
-    if (this.renderer.type === Phaser.WEBGL) {
-      gfx.preFX.addShadow(2, 4, 0.06, 1, 0x000000, 6, 0.35);
-      gfx.preFX.addGlow(0xfffaf0, 4, 0, false, 0.1, 8);
-    }
+    // 自分の城はえらんだ見た目（スキン）、ストーリーの敵は百鬼夜行の岩屋、ランク戦の相手はいつもの城
+    const key = side.name === 'player' ? this.skin : this.rank ? this.rank.skin ?? 'castle_default' : 'castle_enemy';
+    const gfx = this.add.image(x, LANE_Y + 26, key).setOrigin(0.5, 1).setDepth(5);
+    gfx.setScale(250 / gfx.height);
+    gfx.setFlipX(side.name === 'enemy' && key !== 'castle_enemy'); // 入り口が前に来るように
+    if (this.renderer.type === Phaser.WEBGL) gfx.preFX.addShadow(2, 4, 0.06, 1, 0x000000, 6, 0.35);
     const gx = gfx.x;
-    const label = text(this, x, 345, '', 22, '#ffffff', { stroke: INK, strokeThickness: 5, align: 'center' }).setOrigin(0.5).setDepth(250);
+    const label = text(this, x, LANE_Y - 255, '', 22, '#ffffff', { stroke: INK, strokeThickness: 5, align: 'center' }).setOrigin(0.5).setDepth(250);
     const castle = {
       x,
-      halfW: 55,
+      halfW: gfx.displayWidth * 0.3,
       hp,
       maxHp: hp,
       alive: true,
@@ -163,14 +174,14 @@ export class BattleScene extends Phaser.Scene {
   /** 自分の城から、続けて持っている旗までが占領エリア。その先端のx */
   front(side) {
     if (side.name === 'player') {
-      let x = PLAYER_CASTLE_X + 70;
+      let x = PLAYER_CASTLE_X + 130;
       for (const f of this.flags) {
         if (f.owner !== 'player') break;
         x = f.x;
       }
       return x;
     }
-    let x = ENEMY_CASTLE_X - 70;
+    let x = ENEMY_CASTLE_X - 130;
     for (const f of [...this.flags].reverse()) {
       if (f.owner !== 'enemy') break;
       x = f.x;
@@ -204,7 +215,7 @@ export class BattleScene extends Phaser.Scene {
     }
     if (changed) {
       this.redrawArea();
-      this.moveBallistas();
+      this.moveDefenses();
     }
   }
 
@@ -213,77 +224,214 @@ export class BattleScene extends Phaser.Scene {
     g.clear();
     const pf = this.front(this.sides.player);
     const ef = this.front(this.sides.enemy);
-    g.fillStyle(COLORS.player, 0.13).fillRect(PLAYER_CASTLE_X, 140, pf - PLAYER_CASTLE_X, LANE_Y - 130);
-    g.fillStyle(COLORS.enemy, 0.13).fillRect(ef, 140, ENEMY_CASTLE_X - ef, LANE_Y - 130);
+    g.fillStyle(COLORS.player, 0.13).fillRect(PLAYER_CASTLE_X, 160, pf - PLAYER_CASTLE_X, LANE_Y - 150);
+    g.fillStyle(COLORS.enemy, 0.13).fillRect(ef, 160, ENEMY_CASTLE_X - ef, LANE_Y - 150);
     for (const f of this.flags) this.drawFlag(f);
   }
 
+  // ---------- 背景・カメラ・小さい地図 ----------
+  /** 画面2枚ぶんの背景：同じ絵を左右反転してつなげる（つなぎ目が自然になる） */
+  wideBg(stage, mode) {
+    const a = stageBg(this, stage, mode);
+    if (!a) return null;
+    const b = stageBg(this, stage, mode);
+    if (b.setFlipX) b.setPosition(W * 1.5, H / 2).setFlipX(true);
+    else b.setPosition(WORLD_W, 0).setScale(-1, 1);
+    return this.add.container(0, 0, [a, b]).setDepth(0);
+  }
+
+  setupCamera() {
+    const cam = this.cameras.main;
+    cam.scrollX = 0;
+    this.input.on('pointerdown', (p) => {
+      if (this.over) return;
+      if (this.inMinimap(p)) {
+        this.mmDrag = true;
+        this.minimapJump(p);
+      } else if (p.y < PANEL_Y) this.drag = { x: p.x, sx: cam.scrollX };
+    });
+    this.input.on('pointermove', (p) => {
+      if (!p.isDown) return;
+      if (this.mmDrag) this.minimapJump(p);
+      else if (this.drag) this.scrollTo(this.drag.sx - (p.x - this.drag.x));
+    });
+    this.input.on('pointerup', () => {
+      this.drag = null;
+      this.mmDrag = false;
+    });
+    this.input.on('wheel', (p, objs, dx, dy) => this.scrollTo(cam.scrollX + dx + dy));
+    this.keys = this.input.keyboard?.addKeys('LEFT,RIGHT,A,D');
+  }
+
+  scrollTo(x) {
+    this.cameras.main.scrollX = Phaser.Math.Clamp(x, 0, WORLD_W - W);
+  }
+
+  inMinimap(p) {
+    return p.x >= MM.x - 10 && p.x <= MM.x + MM.w + 10 && p.y >= MM.y - 10 && p.y <= MM.y + MM.h + 10;
+  }
+
+  minimapJump(p) {
+    this.scrollTo(((p.x - MM.x) / MM.w) * WORLD_W - W / 2);
+  }
+
+  updateCamera(realDt) {
+    const k = this.keys;
+    if (!k) return;
+    const v = 900 * realDt;
+    if (k.LEFT.isDown || k.A.isDown) this.scrollTo(this.cameras.main.scrollX - v);
+    if (k.RIGHT.isDown || k.D.isDown) this.scrollTo(this.cameras.main.scrollX + v);
+  }
+
+  /** 上の小さい地図：占領エリア・旗・妖怪・今見ているところ */
+  drawMinimap() {
+    const g = this.mmGfx;
+    const { player, enemy } = this.sides;
+    const sx = (x) => MM.x + (Phaser.Math.Clamp(x, 0, WORLD_W) / WORLD_W) * MM.w;
+    g.clear();
+    g.fillStyle(0x3a2416, 0.85).fillRoundedRect(MM.x - 6, MM.y - 6, MM.w + 12, MM.h + 12, 8);
+    g.fillStyle(0xfff4dc, 0.22).fillRect(MM.x, MM.y, MM.w, MM.h);
+    const pf = this.front(player);
+    const ef = this.front(enemy);
+    g.fillStyle(COLORS.player, 0.6).fillRect(sx(PLAYER_CASTLE_X), MM.y, sx(pf) - sx(PLAYER_CASTLE_X), MM.h);
+    g.fillStyle(COLORS.enemy, 0.6).fillRect(sx(ef), MM.y, sx(ENEMY_CASTLE_X) - sx(ef), MM.h);
+    for (const f of this.flags) g.fillStyle(f.owner ? COLORS[f.owner] : 0xffffff, 1).fillRect(sx(f.x) - 1.5, MM.y - 4, 3, MM.h + 8);
+    g.fillStyle(0xfff4dc, 1).fillRect(sx(PLAYER_CASTLE_X) - 6, MM.y + 3, 12, MM.h - 6);
+    g.fillStyle(0x6a4a8a, 1).fillRect(sx(ENEMY_CASTLE_X) - 6, MM.y + 3, 12, MM.h - 6);
+    for (const side of [player, enemy]) {
+      g.fillStyle(side.name === 'player' ? 0x8fe3ff : 0xff8a7a, 1);
+      for (const u of side.units) if (u.alive) g.fillCircle(sx(u.x), u.air ? MM.y + 7 : MM.y + MM.h - 7, 2.6);
+      for (const b of Object.values(side.defs)) if (b.alive) g.fillRect(sx(b.x) - 3, MM.y + 1, 6, 5);
+    }
+    g.fillStyle(0xfff27a, 1);
+    for (const d of this.drops) if (!d.done) g.fillCircle(sx(d.x), MM.y + MM.h / 2, 2.4);
+    const cx = this.cameras.main.scrollX;
+    g.lineStyle(2, 0xffffff, 1).strokeRect(sx(cx), MM.y - 3, (W / WORLD_W) * MM.w, MM.h + 6);
+  }
+
+  /** おばけ屋敷から出る霊の絵（紙の切り絵ふう） */
+  makeSpiritTexture() {
+    const g = this.add.graphics();
+    const shape = (pad, color) => {
+      g.fillStyle(color, 1);
+      g.fillCircle(62, 52, 40 + pad);
+      g.fillRect(22 - pad, 52, 80 + pad * 2, 40);
+      for (let i = 0; i < 4; i++) g.fillCircle(32 + i * 20, 92, 11 + pad);
+      g.fillCircle(104, 70, 12 + pad); // しっぽ（右うしろ）
+    };
+    shape(6, 0xfffaf0);
+    shape(3, 0x6a4a7a);
+    shape(0, 0xf6eedc);
+    g.fillStyle(0x5a3a6a, 1).fillEllipse(44, 50, 12, 18).fillEllipse(68, 50, 12, 18);
+    g.fillStyle(0xe8a0c0, 0.8).fillCircle(36, 66, 5).fillCircle(78, 66, 5);
+    g.generateTexture('spirit', 124, 112);
+    g.destroy();
+  }
+
   // ---------- 建築 ----------
-  drawBuildArea() {
+  groundX(side, key) {
+    const x = BUILD_XS[GROUND_BUILDS.indexOf(key)];
+    return side.name === 'player' ? x : WORLD_W - x;
+  }
+
+  drawBuildArea(side) {
     const g = this.add.graphics().setDepth(3);
-    g.lineStyle(3, 0xffffff, 0.55);
-    for (const x of Object.values(BUILD_SLOTS)) g.strokeRoundedRect(x - 30, LANE_Y - 62, 60, 62, 8);
-    text(this, 118, LANE_Y - 150, '建築エリア', 16, '#ffffff', { stroke: INK, strokeThickness: 4 }).setOrigin(0.5).setDepth(3);
+    g.lineStyle(3, 0xffffff, 0.5);
+    for (const k of GROUND_BUILDS) g.strokeRoundedRect(this.groundX(side, k) - 44, LANE_Y - 70, 88, 74, 10);
+    const cx = side.name === 'player' ? 220 : WORLD_W - 220;
+    text(this, cx, LANE_Y - 190, '建築エリア', 16, '#ffffff', { stroke: INK, strokeThickness: 4 }).setOrigin(0.5).setDepth(3);
   }
 
   build(side, key) {
     const lv = ++side.lv[key];
-    if (key === 'ballista') {
-      if (!side.ballista) side.ballista = this.makeBallista(side);
-      const st = BUILDINGS.ballista.lv[lv - 1];
-      const b = side.ballista;
+    if (BUILDINGS[key].air) {
+      if (!side.defs[key]?.alive) side.defs[key] = this.makeDefense(side, key);
+      const st = BUILDINGS[key].lv[lv - 1];
+      const b = side.defs[key];
       const ratio = b.hp / b.maxHp;
       b.maxHp = st.hp;
       b.hp = Math.max(b.hp, st.hp * ratio);
       b.lvText.setText(`Lv${lv}`);
-    } else if (side.name === 'player') {
-      side.buildGfx[key]?.destroy();
-      side.buildGfx[key] = this.drawBuilding(key, BUILD_SLOTS[key], lv);
     } else {
-      this.drawEnemyBuildings(side);
+      side.buildGfx[key]?.destroy();
+      side.buildGfx[key] = this.drawBuilding(side, key, lv);
+      if (key === 'obake') side.spiritTimer = Math.min(side.spiritTimer, 2);
     }
   }
 
-  /** 地上の建物（紙で作った小屋） */
-  drawBuilding(key, x, lv) {
-    const c = this.add.container(x, LANE_Y).setDepth(6);
-    const g = this.add.graphics();
-    const color = { spring: 0x8cc4d8, dojo: 0xd8b088, shrine: 0xe6a0a0 }[key];
-    const h = 42 + lv * 6;
-    g.fillStyle(0x000000, 0.2).fillEllipse(4, 2, 70, 12);
-    g.fillStyle(0xfffaf0, 1).fillRoundedRect(-30, -h - 4, 60, h + 6, 6);
-    g.fillStyle(color, 1).fillRoundedRect(-26, -h, 52, h, 5);
-    g.fillStyle(0x7a4a2a, 1).fillTriangle(-34, -h + 2, 0, -h - 24, 34, -h + 2);
-    g.lineStyle(3, 0xfffaf0, 1).strokeTriangle(-34, -h + 2, 0, -h - 24, 34, -h + 2);
-    const icon = text(this, 0, -h / 2 - 2, BUILDINGS[key].icon, 24).setOrigin(0.5);
-    const lvt = text(this, 0, -h - 40, `Lv${lv}`, 15, '#ffffff', { stroke: INK, strokeThickness: 4 }).setOrigin(0.5);
-    c.add([g, icon, lvt]);
+  /** 地上の建物（城の後ろ）。絵があれば絵、無ければ紙の小屋を描く */
+  drawBuilding(side, key, lv) {
+    const c = this.add.container(this.groundX(side, key), LANE_Y + 4).setDepth(6);
+    let h;
+    if (this.textures.exists(key)) {
+      const img = this.add.image(0, 0, key).setOrigin(0.5, 1);
+      img.setScale((74 + lv * 8) / img.height).setFlipX(side.name === 'enemy');
+      if (side.name === 'enemy') img.setTint(0xe6d8ff);
+      c.add(img);
+      h = img.displayHeight;
+    } else {
+      const g = this.add.graphics();
+      const color = { dojo: 0xd8b088, shrine: 0xe6a0a0 }[key] ?? 0xcccccc;
+      h = 42 + lv * 6;
+      g.fillStyle(0x000000, 0.2).fillEllipse(4, -2, 70, 12);
+      g.fillStyle(0xfffaf0, 1).fillRoundedRect(-30, -h - 8, 60, h + 6, 6);
+      g.fillStyle(color, 1).fillRoundedRect(-26, -h - 4, 52, h, 5);
+      g.fillStyle(0x7a4a2a, 1).fillTriangle(-34, -h - 2, 0, -h - 28, 34, -h - 2);
+      g.lineStyle(3, 0xfffaf0, 1).strokeTriangle(-34, -h - 2, 0, -h - 28, 34, -h - 2);
+      c.add([g, text(this, 0, -h / 2 - 6, BUILDINGS[key].icon, 24).setOrigin(0.5)]);
+      h += 28;
+    }
+    c.add(text(this, 0, -h - 12, `Lv${lv}`, 15, '#ffffff', { stroke: INK, strokeThickness: 4 }).setOrigin(0.5));
     c.setScale(1, 0.01);
     this.tweens.add({ targets: c, scaleY: 1, duration: 300, ease: 'Back.easeOut' });
     return c;
   }
 
-  /** ランク戦の相手の建物は、城の上に札で出す */
-  drawEnemyBuildings(side) {
-    side.buildLabel?.destroy();
-    const parts = ['spring', 'dojo', 'shrine'].filter((k) => side.lv[k]).map((k) => `${BUILDINGS[k].icon}${side.lv[k]}`);
-    side.buildLabel = text(this, ENEMY_CASTLE_X, 405, parts.join(' '), 20, '#ffffff', { stroke: INK, strokeThickness: 5 }).setOrigin(0.5).setDepth(250);
+  /** 風船の防衛建築（バリスタ・ドカン砲・火吹き釜）。占領エリアの先端についていく */
+  makeDefense(side, key) {
+    const dir = side.dir;
+    const slot = AIR_SLOT[key];
+    const c = this.add.container(side.castle.x + dir * 20, slot.y).setDepth(120);
+    const b = { key, side: side.name, x: c.x, y: slot.y, baseY: slot.y, dir, air: true, halfW: 40, hp: 1, maxHp: 1, alive: true, cool: 1, c, t: Math.random() * 5, barY: 12, def: { name: BUILDINGS[key].name } };
+    const art = this.add.container(0, 0);
+    if (key === 'ballista') art.add(this.drawBallistaArt(side));
+    if (key === 'cannon') this.drawCannonArt(side, b, art);
+    if (key === 'kama') {
+      const img = this.add.image(0, 30, 'kama').setOrigin(0.5, 1);
+      img.setScale(150 / img.height).setFlipX(dir < 0);
+      if (side.name === 'enemy') img.setTint(0xe6d8ff);
+      art.add(img);
+      // 炎の口（絵の中の火のところ）から火を噴く
+      b.mouth = { x: (0.41 - 0.5) * img.displayWidth * dir, y: 30 - 0.28 * img.displayHeight };
+      b.flame = this.add.graphics().setDepth(119);
+      b.barY = 36;
+    }
+    b.lvText = text(this, 0, b.barY + 18, 'Lv1', 14, '#ffffff', { stroke: INK, strokeThickness: 3 }).setOrigin(0.5);
+    b.hpBar = this.add.graphics();
+    c.add([art, b.lvText, b.hpBar]);
+    c.setScale(0.01);
+    this.tweens.add({ targets: c, scale: 1, duration: 300, ease: 'Back.easeOut' });
+    b.takeDamage = (dmg) => {
+      if (!b.alive) return;
+      b.hp -= dmg;
+      art.setAlpha(0.6);
+      this.time.delayedCall(80, () => art.setAlpha(1));
+      if (b.hp <= 0) this.destroyDefense(side, key);
+    };
+    this.time.delayedCall(10, () => this.moveDefenses());
+    return b;
   }
 
-  /** 風船で浮かぶバリスタ。占領エリアの先端についていく */
-  makeBallista(side) {
+  drawBallistaArt(side) {
     const dir = side.dir;
-    const c = this.add.container(side.castle.x + dir * 20, BALLOON_Y).setDepth(120);
     const g = this.add.graphics();
     const bal = side.name === 'player' ? 0xe85a4a : 0x9a6ad8;
-    // 風船（紙のふち付き）
     for (const [bx, by, r] of [[-22, -92, 26], [20, -98, 30]]) {
       g.lineStyle(2, 0x5a4a3a, 1).lineBetween(bx, by + r, 0, -18);
       g.fillStyle(0xfffaf0, 1).fillCircle(bx, by, r + 4);
       g.fillStyle(bal, 1).fillCircle(bx, by, r);
       g.fillStyle(0xffffff, 0.5).fillCircle(bx - r * 0.35, by - r * 0.35, r * 0.25);
     }
-    // 台と弓
     g.fillStyle(0xfffaf0, 1).fillRoundedRect(-44, -22, 88, 30, 8);
     g.fillStyle(0x8a6a4a, 1).fillRoundedRect(-40, -18, 80, 22, 6);
     g.lineStyle(6, 0x5a3a22, 1);
@@ -293,83 +441,186 @@ export class BattleScene extends Phaser.Scene {
     g.strokePath();
     g.lineStyle(5, 0x5a3a22, 1).lineBetween(-dir * 24, -30, dir * 44, -30);
     g.fillStyle(0x5a3a22, 1).fillTriangle(dir * 44, -38, dir * 58, -30, dir * 44, -22);
-    const lvText = text(this, 0, -2, 'Lv1', 14, '#ffffff', { stroke: INK, strokeThickness: 3 }).setOrigin(0.5, 0.5);
-    const hpBar = this.add.graphics();
-    c.add([g, lvText, hpBar]);
-    if (side.name === 'enemy' && this.rank) g.setAlpha(0.95);
-    c.setScale(0.01);
-    this.tweens.add({ targets: c, scale: 1, duration: 300, ease: 'Back.easeOut' });
-    const b = {
-      side: side.name,
-      x: c.x,
-      y: BALLOON_Y,
-      dir,
-      air: true,
-      halfW: 40,
-      hp: 1,
-      maxHp: 1,
-      alive: true,
-      cool: 1,
-      c,
-      lvText,
-      hpBar,
-      t: 0,
-      takeDamage: (dmg) => {
-        if (!b.alive) return;
-        b.hp -= dmg;
-        g.setAlpha(0.6);
-        this.time.delayedCall(80, () => g.setAlpha(1));
-        if (b.hp <= 0) this.destroyBallista(side);
-      },
-    };
-    this.time.delayedCall(10, () => this.moveBallistas());
-    return b;
+    return g;
   }
 
-  destroyBallista(side) {
-    const b = side.ballista;
+  /** ドカン砲（仮の絵）：台と砲身を別々の部品にして、砲身だけ回したり反動で引っこめたりする */
+  drawCannonArt(side, b, art) {
+    const g = this.add.graphics();
+    const bal = side.name === 'player' ? [0xf2c14e, 0x5a8ad8] : [0x9a6ad8, 0x6a4a8a];
+    for (const [bx, by, r, col] of [[-24, -96, 26, bal[0]], [22, -104, 28, bal[1]]]) {
+      g.lineStyle(2, 0x5a4a3a, 1).lineBetween(bx, by + r, 0, -30);
+      g.fillStyle(0xfffaf0, 1).fillCircle(bx, by, r + 4);
+      g.fillStyle(col, 1).fillCircle(bx, by, r);
+      g.fillStyle(0xffffff, 0.5).fillCircle(bx - r * 0.35, by - r * 0.35, r * 0.25);
+    }
+    // 砲身（部品）
+    const barrel = this.add.container(0, -26);
+    const bg = this.add.graphics();
+    bg.fillStyle(0xfffaf0, 1).fillRoundedRect(-8, -13, 62, 26, 8);
+    bg.fillStyle(0x4a4450, 1).fillRoundedRect(-4, -9, 54, 18, 6);
+    bg.fillStyle(0x3a2416, 1).fillRoundedRect(44, -12, 12, 24, 4);
+    bg.fillStyle(0xffffff, 0.25).fillRect(0, -6, 40, 4);
+    barrel.add(bg);
+    barrel.rotation = b.dir > 0 ? -0.35 : Math.PI + 0.35;
+    // 台（部品）：砲身の手前に重ねる
+    const base = this.add.graphics();
+    base.fillStyle(0xfffaf0, 1).fillRoundedRect(-40, -30, 80, 38, 10);
+    base.fillStyle(0x8a5a3a, 1).fillRoundedRect(-36, -26, 72, 30, 8);
+    base.fillStyle(0xf2c14e, 1).fillCircle(0, -24, 12);
+    base.lineStyle(3, 0x3a2416, 1).strokeCircle(0, -24, 12);
+    base.fillStyle(0xd9412b, 1).fillTriangle(-30, 4, -18, 4, -24, 16).fillTriangle(18, 4, 30, 4, 24, 16);
+    art.add([g, barrel, base]);
+    b.barrel = barrel;
+    b.barrelArt = bg;
+  }
+
+  destroyDefense(side, key) {
+    const b = side.defs[key];
+    if (!b) return;
     b.alive = false;
-    side.ballista = null;
-    side.lv.ballista = 0; // こわれたら建築カードにもどる
+    delete side.defs[key];
+    side.lv[key] = 0; // こわれたら建築カードにもどる
+    b.flame?.destroy();
     this.tweens.add({ targets: b.c, y: LANE_Y, angle: b.dir * -30, alpha: 0, duration: 700, onComplete: () => b.c.destroy() });
     if (side.name === 'player') {
-      this.banner('🎈 バリスタがこわれた！', 'カードからもう一度建てられる');
+      this.banner(`${BUILDINGS[key].name}がこわれた！`, 'カードからもう一度建てられる');
       this.drawHand(side);
     }
   }
 
-  moveBallistas() {
+  moveDefenses() {
     for (const side of Object.values(this.sides)) {
-      const b = side.ballista;
-      if (!b?.alive) continue;
-      const x = this.front(side) - side.dir * 60;
-      this.tweens.add({ targets: b, x, duration: 1500, ease: 'Sine.easeInOut' });
+      for (const b of Object.values(side.defs)) {
+        if (!b.alive) continue;
+        const x = this.front(side) - side.dir * AIR_SLOT[b.key].off;
+        this.tweens.add({ targets: b, x, duration: 1800, ease: 'Sine.easeInOut' });
+      }
     }
   }
 
-  updateBallista(side, dt) {
-    const b = side.ballista;
-    if (!b?.alive) return;
+  /** そっちの陣営の、攻撃できる相手（妖怪＋風船の建築） */
+  targetsOf(side) {
+    const defs = Object.values(side.defs).filter((b) => b.alive);
+    return defs.length ? [...side.units, ...defs] : side.units;
+  }
+
+  updateDefense(side, b, dt) {
     b.t += dt;
     b.c.x = b.x;
-    b.c.y = BALLOON_Y + Math.sin(b.t * 1.8) * 6;
+    b.c.y = b.baseY + Math.sin(b.t * 1.8) * 6;
+    b.y = b.c.y;
     b.hpBar.clear();
-    b.hpBar.fillStyle(0x3a2416, 1).fillRect(-40, 12, 80, 8);
-    b.hpBar.fillStyle(side.name === 'player' ? 0x7ad07a : 0xb57aff, 1).fillRect(-38, 14, (76 * b.hp) / b.maxHp, 4);
-    b.cool -= dt;
-    if (b.cool > 0) return;
-    const st = BUILDINGS.ballista.lv[side.lv.ballista - 1];
+    b.hpBar.fillStyle(0x3a2416, 1).fillRect(-40, b.barY, 80, 8);
+    b.hpBar.fillStyle(side.name === 'player' ? 0x7ad07a : 0xb57aff, 1).fillRect(-38, b.barY + 2, (76 * Math.max(0, b.hp)) / b.maxHp, 4);
+    const st = BUILDINGS[b.key].lv[side.lv[b.key] - 1];
+    if (!st) return;
     const foe = this.other(side);
     const ahead = (o) => (o.x - b.x) * b.dir;
-    const targets = foe.units.filter((u) => u.alive && ahead(u) > -30 && ahead(u) <= st.range).sort((a, c) => ahead(a) - ahead(c));
-    let t = targets[0];
-    if (!t && ahead(foe.castle) <= st.range) t = foe.castle;
-    if (!t) return;
+    const castleIn = ahead(foe.castle) - foe.castle.halfW <= st.range;
+    const power = 1 + side.atkBuff;
+    if (b.key === 'kama') return this.updateKama(side, b, st, dt, foe, ahead, castleIn, power);
+    b.cool -= dt;
+    if (b.cool > 0) return;
+
+    if (b.key === 'ballista') {
+      // 一番近い相手を撃つ（空も地上も）
+      const targets = this.targetsOf(foe).filter((u) => u.alive && ahead(u) > -30 && ahead(u) <= st.range).sort((a, c) => ahead(a) - ahead(c));
+      const t = targets[0] ?? (castleIn ? foe.castle : null);
+      if (!t) return;
+      b.cool = st.rate;
+      const arrow = this.add.rectangle(b.x + b.dir * 50, b.c.y - 30, 26, 5, 0x5a3a22).setDepth(150);
+      arrow.rotation = Math.atan2((t.y ?? LANE_Y) - 40 - arrow.y, t.x - arrow.x);
+      this.tweens.add({ targets: arrow, x: t.x, y: (t.y ?? LANE_Y) - 40, duration: 220, onComplete: () => arrow.destroy() });
+      t.takeDamage(st.atk * power, b);
+      return;
+    }
+
+    if (b.key === 'cannon') {
+      // 地上の一番近い敵のところに砲弾を落とす（まわりもまとめて）
+      const t = foe.units.filter((u) => u.alive && !u.air && ahead(u) > 0 && ahead(u) <= st.range).sort((a, c) => ahead(a) - ahead(c))[0];
+      if (!t && !castleIn) return;
+      b.cool = st.rate;
+      const tx = t ? t.x : foe.castle.x - b.dir * foe.castle.halfW * 0.6;
+      // 砲身だけ動かす：遠いほど上を向けて、撃ったら反動で引っこむ
+      const far = Phaser.Math.Clamp(ahead({ x: tx }) / st.range, 0, 1);
+      const ang = -(0.2 + 0.4 * far);
+      const rot = b.dir > 0 ? ang : Math.PI - ang;
+      this.tweens.add({ targets: b.barrel, rotation: rot, duration: 160 });
+      this.time.delayedCall(170, () => {
+        if (!b.alive || this.over) return;
+        this.tweens.add({ targets: b.barrelArt, x: -10, duration: 60, yoyo: true, ease: 'Quad.easeOut' });
+        const mx = b.c.x + Math.cos(rot) * 56;
+        const my = b.c.y - 26 + Math.sin(rot) * 56;
+        const smoke = this.add.circle(mx, my, 12, 0xeeeeee, 0.8).setDepth(151);
+        this.tweens.add({ targets: smoke, scale: 2.6, alpha: 0, duration: 400, onComplete: () => smoke.destroy() });
+        const ball = this.add.circle(mx, my, 9, 0x3a3440).setStrokeStyle(3, 0xfffaf0).setDepth(150);
+        const gy = LANE_Y - 14;
+        this.tweens.addCounter({
+          from: 0, to: 1, duration: 650,
+          onUpdate: (tw) => {
+            const k = tw.getValue();
+            ball.setPosition(mx + (tx - mx) * k, my + (gy - my) * k - Math.sin(Math.PI * k) * 120);
+          },
+          onComplete: () => {
+            ball.destroy();
+            if (this.over) return;
+            this.burst(tx, gy, side.name, st.radius / 18);
+            this.cameras.main.shake(120, 0.003);
+            for (const u of foe.units) if (u.alive && !u.air && Math.abs(u.x - tx) <= st.radius + u.halfW) u.takeDamage(st.atk * power, b);
+            if (Math.abs(foe.castle.x - tx) <= st.radius + foe.castle.halfW) foe.castle.takeDamage(st.atk * power);
+          },
+        });
+      });
+    }
+  }
+
+  /** 火吹き釜：炎の口からレーザーのように火を噴いて、届くところの敵（空も地上も）を焼き続ける */
+  updateKama(side, b, st, dt, foe, ahead, castleIn, power) {
+    const g = b.flame;
+    g.clear();
+    const inReach = (o) => o.alive && ahead(o) > -30 && ahead(o) - (o.halfW ?? 0) <= st.range;
+    if (b.fireUntil > this.elapsed) {
+      const mx = b.c.x + b.mouth.x;
+      const my = b.c.y + b.mouth.y;
+      const ex = mx + b.dir * st.range;
+      const ey = LANE_Y - 24;
+      const f = Math.random();
+      const left = Math.min(1, (b.fireUntil - this.elapsed) / 0.2); // 消えるときに細くなる
+      const wid = (26 + f * 10) * left;
+      g.fillStyle(0xd9412b, 0.75).fillTriangle(mx, my - 6, ex, ey - wid, ex, ey + wid * 0.6);
+      g.fillStyle(0xf28c28, 0.85).fillTriangle(mx, my - 3, ex - b.dir * 10, ey - wid * 0.6, ex - b.dir * 10, ey + wid * 0.3);
+      g.fillStyle(0xffe27a, 0.95).fillTriangle(mx, my, ex - b.dir * 30, ey - wid * 0.25, ex - b.dir * 30, ey + wid * 0.1);
+      g.fillStyle(0xffe27a, 0.9).fillCircle(ex, ey, wid * 0.7 + f * 6);
+      for (const o of this.targetsOf(foe)) if (inReach(o)) o.takeDamage(st.dps * power * dt, b, { dot: true });
+      if (castleIn) foe.castle.takeDamage(st.dps * power * dt);
+      return;
+    }
+    b.cool -= dt;
+    if (b.cool > 0) return;
+    if (!this.targetsOf(foe).some(inReach) && !castleIn) return;
     b.cool = st.rate;
-    const arrow = this.add.rectangle(b.x + b.dir * 50, b.c.y - 30, 26, 5, 0x5a3a22).setDepth(150);
-    arrow.rotation = Math.atan2((t.y ?? LANE_Y) - 40 - arrow.y, t.x - arrow.x);
-    this.tweens.add({ targets: arrow, x: t.x, y: (t.y ?? LANE_Y) - 40, duration: 220, onComplete: () => arrow.destroy() });
-    t.takeDamage(st.atk * (1 + side.atkBuff), b);
+    b.fireUntil = this.elapsed + st.time;
+  }
+
+  /** おばけ屋敷：霊がひとりでに出てくる */
+  updateSpirits(side, dt) {
+    const lv = side.lv.obake;
+    if (!lv) return;
+    side.spiritTimer -= dt;
+    if (side.spiritTimer > 0) return;
+    const st = BUILDINGS.obake.lv[lv - 1];
+    side.spiritTimer = st.every;
+    if (side.units.filter((u) => u.key === 'spirit').length >= SPIRIT_MAX) return;
+    const x = this.groundX(side, 'obake');
+    const u = new Unit(this, 'spirit', { ...SPIRIT, size: 70 }, side.name, x, {
+      flip: side.name === 'player',
+      tint: side.name === 'enemy' ? RANK_TINT : null,
+      boost: st.power - 1,
+      hpMul: 1 + side.hpBuff,
+    });
+    side.units.push(u);
+    this.burst(x, LANE_Y - 60, 'heal', 2);
   }
 
   // ---------- カード ----------
@@ -441,12 +692,15 @@ export class BattleScene extends Phaser.Scene {
         break;
     }
     if (side.name === 'player') this.usedCards = (this.usedCards ?? 0) + 1;
-    this.newHand(side);
+    // 次の5枚は少し待ってから出る
+    side.hand = [];
+    side.handAt = this.elapsed + RULES.handDelay;
+    this.drawHand(side);
     return true;
   }
 
   reroll(side) {
-    if (this.over || side.money < RULES.rerollCost) return;
+    if (this.over || side.money < RULES.rerollCost || !side.hand.length) return;
     side.money -= RULES.rerollCost;
     this.newHand(side);
   }
@@ -454,7 +708,7 @@ export class BattleScene extends Phaser.Scene {
   summon(side, key) {
     const def = UNITS[key];
     const isPlayer = side.name === 'player';
-    const u = new Unit(this, key, def, side.name, side.castle.x + side.dir * 60, {
+    const u = new Unit(this, key, def, side.name, side.castle.x + side.dir * 90, {
       flip: isPlayer, // 絵は左向きなので、右へ進む味方は反転
       tint: isPlayer ? null : RANK_TINT,
       boost: side.lv.dojo ? BUILDINGS.dojo.lv[side.lv.dojo - 1].boost : 0,
@@ -464,10 +718,9 @@ export class BattleScene extends Phaser.Scene {
     if (isPlayer) this.summoned++;
   }
 
-  /** u から見た敵（妖怪＋風船バリスタ） */
+  /** u から見た敵（妖怪＋風船の建築） */
   foesOf(u) {
-    const foe = this.other(this.sides[u.side]);
-    return foe.ballista?.alive ? [...foe.units, foe.ballista] : foe.units;
+    return this.targetsOf(this.other(this.sides[u.side]));
   }
 
   /** シノノメの「生命の種」：地面に回復の輪ができる（同じ種類の回復は重ならず、強いほうだけ） */
@@ -508,6 +761,7 @@ export class BattleScene extends Phaser.Scene {
     const panel = this.add.graphics().setDepth(D);
     panel.fillStyle(0x2a1a10, 0.72).fillRect(0, PANEL_Y, W, H - PANEL_Y);
     panel.lineStyle(4, 0x3a2416).lineBetween(0, PANEL_Y, W, PANEL_Y);
+    fix(panel);
 
     // 妖力
     this.moneyText = text(this, 92, PANEL_Y + 34, '', 34, '#ffe08a', { stroke: INK, strokeThickness: 6, fontStyle: 'bold' }).setOrigin(0.5).setDepth(D);
@@ -515,16 +769,25 @@ export class BattleScene extends Phaser.Scene {
 
     // 手札5枚
     this.cardViews = [0, 1, 2, 3, 4].map((i) => this.makeCardView(i, 278 + i * 166 + (i >= HAND_FROM_DECK ? 14 : 0), PANEL_Y + 52));
-    text(this, 278 + 166, PANEL_Y - 2, 'デッキから', 14, '#ffffff', { stroke: INK, strokeThickness: 4 }).setOrigin(0.5, 1).setDepth(D);
-    text(this, 278 + 3.5 * 166 + 14, PANEL_Y - 2, '共通カード', 14, '#ffffff', { stroke: INK, strokeThickness: 4 }).setOrigin(0.5, 1).setDepth(D);
+    const labels = [
+      text(this, 278 + 166, PANEL_Y - 2, 'デッキから', 14, '#ffffff', { stroke: INK, strokeThickness: 4 }).setOrigin(0.5, 1).setDepth(D),
+      text(this, 278 + 3.5 * 166 + 14, PANEL_Y - 2, '共通カード', 14, '#ffffff', { stroke: INK, strokeThickness: 4 }).setOrigin(0.5, 1).setDepth(D),
+    ];
     this.rerollBtn = button(this, 1196, PANEL_Y + 52, 140, 84, '', () => this.reroll(this.sides.player), { size: 18 }).setDepth(D);
 
     // 上：昼夜・残り時間・速さ・やめる
     this.dayText = text(this, W / 2, 14, '', 26, '#ffffff', { stroke: INK, strokeThickness: 6 }).setOrigin(0.5, 0).setDepth(D);
     this.timeText = text(this, W / 2, 50, '', 20, '#ffffff', { stroke: INK, strokeThickness: 5 }).setOrigin(0.5, 0).setDepth(D);
     this.speedBtn = button(this, 1060, 36, 110, 52, '速さ×1', () => this.toggleSpeed(), { size: 20 }).setDepth(D);
-    button(this, 1200, 36, 130, 52, this.rank ? '降参' : 'やめる', () => (this.rank ? this.finish(false, '降参') : this.scene.start('menu')), { size: 20 }).setDepth(D);
+    const quit = button(this, 1200, 36, 130, 52, this.rank ? '降参' : 'やめる', () => (this.rank ? this.finish(false, '降参') : this.scene.start('menu')), { size: 20 }).setDepth(D);
     this.buffText = text(this, 20, 18, '', 20, '#ffffff', { stroke: INK, strokeThickness: 5 }).setDepth(D);
+    this.waitText = text(this, 278 + 2 * 166 + 7, PANEL_Y + 52, '', 28, '#ffffff', { stroke: INK, strokeThickness: 6 }).setOrigin(0.5).setDepth(305);
+    // 上の小さい地図と、両方の城の体力
+    this.mmGfx = this.add.graphics().setDepth(D);
+    this.myHpText = text(this, MM.x - 16, MM.y + MM.h / 2, '', 20, '#ffffff', { stroke: INK, strokeThickness: 5 }).setOrigin(1, 0.5).setDepth(D);
+    this.foeHpText = text(this, MM.x + MM.w + 16, MM.y + MM.h / 2, '', 20, '#ffffff', { stroke: INK, strokeThickness: 5 }).setOrigin(0, 0.5).setDepth(D);
+    for (const o of [this.moneyText, this.rateText, this.rerollBtn, this.dayText, this.timeText, this.speedBtn, quit, this.buffText, this.waitText, this.mmGfx, this.myHpText, this.foeHpText, ...labels]) fix(o);
+    for (const v of this.cardViews) fix(v.c);
   }
 
   makeCardView(i, x, y) {
@@ -548,7 +811,21 @@ export class BattleScene extends Phaser.Scene {
   /** 手札の見た目を作り直す */
   drawHand(side) {
     if (side.name !== 'player' || !this.cardViews) return;
-    if (!side.hand.length) return this.newHand(side);
+    if (!side.hand.length) {
+      // 次のカードを待っている間は、裏向きのカード
+      for (const v of this.cardViews) {
+        v.parts.forEach((p) => p.destroy());
+        v.parts = [];
+        v.card = null;
+        const { w, h: hh } = v;
+        v.bg.clear();
+        v.bg.fillStyle(0xfffaf0, 0.8).fillRoundedRect(-w / 2 - 4, -hh / 2 - 4, w + 8, hh + 8, 14);
+        v.bg.fillStyle(0x6a4a3a, 1).fillRoundedRect(-w / 2 + 1, -hh / 2 + 1, w - 2, hh - 2, 11);
+        v.bg.lineStyle(2, 0xd9b88a, 0.8).strokeRoundedRect(-w / 2 + 8, -hh / 2 + 8, w - 16, hh - 16, 8);
+        v.shade.clear();
+      }
+      return;
+    }
     side.hand.forEach((h, i) => {
       const v = this.cardViews[i];
       v.parts.forEach((p) => p.destroy());
@@ -569,6 +846,7 @@ export class BattleScene extends Phaser.Scene {
       v.c.add([icon, name, sub, cost, v.shade]);
       v.parts = [icon, name, sub, cost];
       v.card = card;
+      fix(v.c);
       v.c.setScale(1, 0.01);
       this.tweens.add({ targets: v.c, scaleY: 1, duration: 160, delay: i * 30, ease: 'Back.easeOut' });
     });
@@ -603,8 +881,8 @@ export class BattleScene extends Phaser.Scene {
   }
 
   banner(title, sub = '') {
-    const t1 = text(this, W / 2, 200, title, 54, '#ffffff', { stroke: INK, strokeThickness: 10 }).setOrigin(0.5).setDepth(400);
-    const t2 = text(this, W / 2, 262, sub, 26, '#ffffff', { stroke: INK, strokeThickness: 6 }).setOrigin(0.5).setDepth(400);
+    const t1 = fix(text(this, W / 2, 230, title, 54, '#ffffff', { stroke: INK, strokeThickness: 10 }).setOrigin(0.5).setDepth(400));
+    const t2 = fix(text(this, W / 2, 292, sub, 26, '#ffffff', { stroke: INK, strokeThickness: 6 }).setOrigin(0.5).setDepth(400));
     for (const t of [t1, t2]) {
       t.setAlpha(0);
       this.tweens.add({ targets: t, alpha: 1, duration: 200, hold: 1300, yoyo: true, onComplete: () => t.destroy() });
@@ -613,7 +891,7 @@ export class BattleScene extends Phaser.Scene {
 
   popText(msg, color = '#ffffff') {
     if (!msg) return;
-    const t = text(this, W / 2, PANEL_Y - 40, msg, 26, color, { stroke: INK, strokeThickness: 6 }).setOrigin(0.5).setDepth(420);
+    const t = fix(text(this, W / 2, PANEL_Y - 40, msg, 26, color, { stroke: INK, strokeThickness: 6 }).setOrigin(0.5).setDepth(420));
     this.tweens.add({ targets: t, y: t.y - 40, alpha: 0, delay: 600, duration: 500, onComplete: () => t.destroy() });
   }
 
@@ -665,7 +943,7 @@ export class BattleScene extends Phaser.Scene {
     this.sides.player.money += d.value;
     this.collected++;
     d.c.disableInteractive();
-    this.tweens.add({ targets: d.c, x: 92, y: PANEL_Y + 34, scale: 0.4, duration: 400, ease: 'Quad.easeIn', onComplete: () => d.c.destroy() });
+    this.tweens.add({ targets: d.c, x: this.cameras.main.scrollX + 92, y: PANEL_Y + 34, scale: 0.4, duration: 400, ease: 'Quad.easeIn', onComplete: () => d.c.destroy() });
   }
 
   updateDrops(dt) {
@@ -684,16 +962,19 @@ export class BattleScene extends Phaser.Scene {
   // ---------- 毎フレーム ----------
   update(_, deltaMs) {
     if (this.over) return;
+    this.updateCamera(Math.min(deltaMs / 1000, 0.05));
     const dt = Math.min(deltaMs / 1000, 0.05) * this.speed;
     this.elapsed += dt;
     const { player, enemy } = this.sides;
 
-    // 妖力（妖力の泉で増える）
+    // 妖力（妖力ポンプで速く・多くためられる）。手札は使ってから少し待つと次の5枚
     for (const side of [player, enemy]) {
       if (!side.deck) continue;
-      const spring = side.lv.spring ? BUILDINGS.spring.lv[side.lv.spring - 1].rate : 0;
-      side.rate = RULES.yoryokuRate + spring;
-      side.money = Math.min(RULES.yoryokuMax, side.money + side.rate * dt);
+      const pump = side.lv.spring ? BUILDINGS.spring.lv[side.lv.spring - 1] : { rate: 0, max: 0 };
+      side.rate = RULES.yoryokuRate + pump.rate;
+      side.maxMoney = RULES.yoryokuMax + pump.max;
+      side.money = Math.min(side.maxMoney, side.money + side.rate * dt);
+      if (!side.hand.length && this.elapsed >= side.handAt) this.newHand(side);
     }
 
     // 昼夜（夜の前に夕方）
@@ -720,15 +1001,15 @@ export class BattleScene extends Phaser.Scene {
     }
 
     // 妖怪の動き
-    const targetsOf = (side) => (side.ballista?.alive ? [...side.units, side.ballista] : side.units);
+    for (const side of [player, enemy]) this.updateSpirits(side, dt);
     for (const side of [player, enemy]) {
       const foe = this.other(side);
-      const opp = targetsOf(foe);
+      const opp = this.targetsOf(foe);
       for (const u of side.units) u.update(dt, opp, foe.castle, this.mult(u, side));
     }
     for (const side of [player, enemy]) {
       side.units = side.units.filter((u) => !u.dead);
-      this.updateBallista(side, dt);
+      for (const b of Object.values(side.defs)) if (b.alive) this.updateDefense(side, b, dt);
     }
     this.updateHealZones(dt);
     this.checkFlags();
@@ -782,7 +1063,7 @@ export class BattleScene extends Phaser.Scene {
   spawnEnemy(key) {
     const extra = (this.stageDef.power ?? 1) - 1;
     const def = ENEMIES[key];
-    this.sides.enemy.units.push(new Unit(this, key, def, 'enemy', ENEMY_CASTLE_X - 60, { boost: def.boss ? extra / 2 : extra })); // ボスは強くしすぎない
+    this.sides.enemy.units.push(new Unit(this, key, def, 'enemy', ENEMY_CASTLE_X - 90, { boost: def.boss ? extra / 2 : extra })); // ボスは強くしすぎない
   }
 
   // ---------- CPU：手札5枚から選ぶ（ランク戦の相手・確認用の自動プレイ） ----------
@@ -790,12 +1071,13 @@ export class BattleScene extends Phaser.Scene {
     const ai = side.ai;
     ai.think -= dt;
     ai.wait += dt;
-    if (ai.think > 0) return;
+    if (ai.think > 0 || !side.hand.length) return;
     ai.think = 1.8 - 1.4 * ai.skill + Math.random() * 0.5; // うまい相手ほど判断が速い
     const foe = this.other(side);
     const castleRatio = side.castle.hp / side.castle.maxHp;
     const danger = foe.units.filter((u) => Math.abs(u.x - side.castle.x) < 260).length;
     const enemyAir = foe.units.some((u) => u.air);
+    const enemyGround = foe.units.filter((u) => !u.air).length;
     const dusk = !this.night && this.dayTimer < RULES.duskSeconds + 5;
 
     const score = (h) => {
@@ -810,7 +1092,15 @@ export class BattleScene extends Phaser.Scene {
       } else if (c.kind === 'build' || c.kind === 'up') {
         const early = this.elapsed < 70 ? 0.8 : 0;
         const up = c.kind === 'up';
-        s = { spring: up ? 0.8 + early / 2 : 1.6 + early, ballista: up ? 1.1 : 1.8 + (enemyAir ? 0.5 : 0), dojo: up ? 0.9 : 1.2, shrine: up ? 0.8 : 1.0 }[h.key];
+        s = {
+          spring: up ? 0.8 + early / 2 : 1.6 + early,
+          ballista: up ? 1.1 : 1.8 + (enemyAir ? 0.5 : 0),
+          cannon: up ? 1.0 : 1.6 + (enemyGround >= 3 ? 0.5 : 0),
+          kama: up ? 1.0 : 1.6 + (danger ? 0.4 : 0),
+          obake: up ? 1.0 : 1.5 + early / 2,
+          dojo: up ? 0.9 : 1.2,
+          shrine: up ? 0.8 : 1.0,
+        }[h.key];
         if (dusk) s += 0.5 * ai.skill; // 夜の前に建てておく
         if (danger) s -= 0.6;
       } else {
@@ -842,15 +1132,19 @@ export class BattleScene extends Phaser.Scene {
   refreshUI() {
     const p = this.sides.player;
     this.moneyText.setText(`妖力 ${Math.floor(p.money)}`);
-    this.rateText.setText(`1秒に +${p.rate ?? RULES.yoryokuRate}`);
+    this.rateText.setText(`+${p.rate ?? RULES.yoryokuRate}/秒　最大${p.maxMoney ?? RULES.yoryokuMax}`);
+    this.waitText.setText(p.hand.length ? '' : `つぎのカード… ${Math.max(0, p.handAt - this.elapsed).toFixed(1)}`);
+    const { player: me, enemy: foe } = this.sides;
+    this.myHpText.setText(`🏯 ${Math.ceil(me.castle.hp)}`);
+    this.foeHpText.setText(`${this.rank ? '🏯' : '👹'} ${Math.ceil(foe.castle.hp)}`);
+    this.drawMinimap();
     this.rerollBtn.setLabel(`引き直し\n妖力 ${RULES.rerollCost}`);
-    this.rerollBtn.setEnabled(p.money >= RULES.rerollCost);
+    this.rerollBtn.setEnabled(p.money >= RULES.rerollCost && p.hand.length > 0);
     const dusk = !this.night && this.dayTimer <= RULES.duskSeconds;
     this.dayText.setText(`${this.night ? '🌙 夜（建築できない）' : dusk ? '🌇 夕方' : '☀ 昼'}　あと${Math.ceil(this.dayTimer)}秒`);
     const left = Math.max(0, this.timeLimit - this.elapsed);
     this.timeText.setText(`残り ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`);
-    for (const s of Object.values(this.sides)) s.castle.label.setText(`${Math.ceil(s.castle.hp)} / ${s.castle.maxHp}`);
-    if (this.rank) this.sides.enemy.castle.label.setText(`${this.rank.name}\n${Math.ceil(this.sides.enemy.castle.hp)} / ${this.sides.enemy.castle.maxHp}`);
+    if (this.rank) this.sides.enemy.castle.label.setText(this.rank.name); // 城の体力は上の地図の横に出す
     const buffs = [];
     if (p.atkBuff) buffs.push(`⚔+${Math.round(p.atkBuff * 100)}%`);
     if (p.hpBuff) buffs.push(`❤+${Math.round(p.hpBuff * 100)}%`);
@@ -866,17 +1160,19 @@ export class BattleScene extends Phaser.Scene {
       { msg: '使うと、また新しい5枚が出てくる。\n左の3枚はデッキから、右の2枚は共通カード', wait: 7 },
       { msg: '「建築」カードで城の後ろに建物が建つよ。\n🎈風船バリスタを建ててみよう', at: cardAt(0), force: 'ballista', done: () => this.sides.player.lv.ballista >= 1, giveUp: 30 },
       { msg: '建てたカードは「強化」カードに変わるよ', wait: 6 },
-      { msg: '旗を通ると、そこまでが自分の陣地（青）。\n陣地の中では妖怪が速く動ける！', at: { x: FLAG_XS[0], y: LANE_Y - 190 }, wait: 8 },
+      { msg: '旗を通ると、そこまでが自分の陣地（青）。\n陣地の中では妖怪が速く動ける！', at: { x: FLAG_XS[0], y: LANE_Y - 190, world: true }, wait: 8 },
+      { msg: 'マップは横に長いよ。画面をドラッグするか、\n上の小さい地図をタップして見る場所を変えよう', at: { x: MM.x + MM.w / 2, y: MM.y + 70, up: true }, wait: 9 },
       { msg: '敵を倒すと妖力が落ちる。\nタップして拾おう！', done: () => this.collected >= 1, giveUp: 30, pointDrop: true },
       { msg: '空を飛ぶ敵には、地上の近くで戦う妖怪は\n攻撃できない。空の妖怪・遠距離・バリスタで！', wait: 9 },
-      { msg: '夜は敵が強くなって、新しく建てられない。\n夕方のうちに建てておこう', at: { x: W / 2, y: 110, up: true }, wait: 8 },
+      { msg: '夜は敵が強くなって、新しく建てられない。\n夕方のうちに建てておこう', at: { x: W / 2, y: 60, up: true }, wait: 8 },
       { msg: 'その調子！敵の城をたおそう', wait: 4 },
     ];
     const box = this.add.container(0, 0).setDepth(450);
     const bg = this.add.graphics();
-    const msg = text(this, W / 2, 150, '', 26, INK, { align: 'center' }).setOrigin(0.5);
+    const msg = text(this, W / 2, TUT_Y, '', 26, INK, { align: 'center' }).setOrigin(0.5);
     const hand = text(this, 0, 0, '', 56).setOrigin(0.5);
     box.add([bg, msg, hand]);
+    fix(box);
     this.tweens.add({ targets: hand, scale: 1.25, duration: 400, yoyo: true, repeat: -1 });
     this.tut = { steps, i: -1, t: 0, box, bg, msg, hand };
     this.nextTutorial();
@@ -900,8 +1196,8 @@ export class BattleScene extends Phaser.Scene {
     const w = tut.msg.width + 60;
     const h = tut.msg.height + 30;
     tut.bg.clear();
-    tut.bg.fillStyle(0x3a2416, 1).fillRoundedRect(W / 2 - w / 2 - 4, 150 - h / 2 - 4, w + 8, h + 8, 18);
-    tut.bg.fillStyle(0xfffaf0, 1).fillRoundedRect(W / 2 - w / 2, 150 - h / 2, w, h, 16);
+    tut.bg.fillStyle(0x3a2416, 1).fillRoundedRect(W / 2 - w / 2 - 4, TUT_Y - h / 2 - 4, w + 8, h + 8, 18);
+    tut.bg.fillStyle(0xfffaf0, 1).fillRoundedRect(W / 2 - w / 2, TUT_Y - h / 2, w, h, 16);
     tut.hand.setVisible(!!step.at);
     if (step.at) tut.hand.setText(step.at.up ? '👆' : '👇').setPosition(step.at.x, step.at.y);
   }
@@ -911,11 +1207,13 @@ export class BattleScene extends Phaser.Scene {
     const step = tut.steps[tut.i];
     if (!step) return;
     tut.t += dt;
+    const sx = this.cameras.main.scrollX;
     if (step.pointDrop) {
       const d = this.drops[0];
       tut.hand.setVisible(!!d);
-      if (d) tut.hand.setText('👇').setPosition(d.c.x, d.c.y - 60);
+      if (d) tut.hand.setText('👇').setPosition(d.c.x - sx, d.c.y - 60);
     }
+    if (step.at?.world) tut.hand.setPosition(step.at.x - sx, step.at.y);
     const ok = step.done ? step.done() || (step.giveUp && tut.t >= step.giveUp) : tut.t >= step.wait;
     if (ok) this.nextTutorial();
   }
@@ -925,7 +1223,14 @@ export class BattleScene extends Phaser.Scene {
     if (this.over) return;
     this.over = true;
     this.refreshUI();
-    if (this.rank) return this.finishRank(win, reason);
+    this.drag = null;
+    const before = new Set(this.children.list);
+    if (this.rank) this.finishRank(win, reason);
+    else this.finishStory(win, reason);
+    for (const o of this.children.list) if (!before.has(o)) fix(o); // 結果の画面はスクロールしない
+  }
+
+  finishStory(win, reason) {
     const save = loadSave();
     const reward = win ? this.stageDef.reward : Math.floor(this.stageDef.reward * 0.2);
     save.coins += reward;
