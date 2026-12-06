@@ -90,7 +90,73 @@ export class BattleScene extends Phaser.Scene {
     if (this.sides.enemy.deck) this.newHand(this.sides.enemy);
     if (this.rank) this.banner(`${this.rank.name}（${tierOf(this.rank.rating).name}）`, '⚔ ランク戦 開始！');
     else this.banner(`${sd.name}`, 'たたかい開始！');
-    if (sd.tutorial) this.setupTutorial();
+    // はじめてのバトルでは、10秒くらいで画面の見かたを指さしで教える（右上の ？ でいつでも見られる）
+    const startTut = () => { if (sd.tutorial && !this.tut) this.setupTutorial(); };
+    let seen = false;
+    try { seen = localStorage.getItem('tourSeen') === '1'; } catch (e) { /* 無視 */ }
+    if (!seen) this.time.delayedCall(600, () => this.runTour(startTut));
+    else startTut();
+  }
+
+  // ---------- 遊び方（実際の画面の上で、指さしながら10秒くらい） ----------
+  runTour(onEnd) {
+    if (this.tour) return;
+    const D = 600;
+    const v0 = this.cardViews[0], v4 = this.cardViews[4];
+    const steps = [
+      { r: { x: v0.c.x - v0.w / 2, y: PANEL_Y + 52 - v0.h / 2, w: v4.c.x - v0.c.x + v0.w, h: v0.h }, text: 'カードをタップして、妖怪を召喚したり、建物を建てる' },
+      { r: { x: 20, y: PANEL_Y + 8, w: 144, h: 86 }, text: '妖力（ようりょく）。時間でたまって、カードに使う' },
+      { r: { x: MM.x - 8, y: MM.y - 8, w: MM.w + 16, h: MM.h + 16 }, drag: true, text: '画面をドラッグするか、上の地図をタップして、見る場所を変える' },
+      { r: { x: W / 2 - 150, y: 8, w: 300, h: 74 }, text: '昼と夜が入れかわる。夜は敵が強くなる！' },
+      { r: { x: MM.x + MM.w + 8, y: MM.y - 12, w: 150, h: MM.h + 24 }, text: '敵の城の体力を0にしたら勝ち！' },
+    ];
+    const dim = fix(this.add.graphics().setDepth(D));
+    const ring = fix(this.add.graphics().setDepth(D + 1));
+    const hand = fix(text(this, 0, 0, '👆', 52).setOrigin(0.3, 0).setDepth(D + 3));
+    const box = fix(this.add.graphics().setDepth(D + 2));
+    const msg = fix(text(this, 0, 0, '', 26, '#fff8ea', { fontStyle: 'bold', stroke: INK, strokeThickness: 5, align: 'center', wordWrap: { width: 620 } }).setOrigin(0.5).setDepth(D + 3));
+    const dots = fix(text(this, 0, 0, '', 16, '#f4e4c0', { stroke: INK, strokeThickness: 4 }).setOrigin(0.5).setDepth(D + 3));
+    const zone = fix(this.add.zone(0, 0, W, H).setOrigin(0).setInteractive().setDepth(D));
+    const skip = fix(button(this, W - 110, PANEL_Y - 44, 170, 52, 'スキップ ▶▶', () => end(), { size: 20 }).setDepth(D + 4));
+    const objs = [dim, ring, hand, box, msg, dots, zone, skip];
+    let i = -1, timer = null, tw = [];
+    const show = (k) => {
+      i = k;
+      if (i >= steps.length) { end(); return; }
+      const st = steps[i], r = st.r;
+      tw.forEach((t) => t.remove()); tw = [];
+      dim.clear().fillStyle(0x05030c, 0.5).fillRect(0, 0, W, H);
+      ring.clear().lineStyle(6, 0xffe07a, 1).strokeRoundedRect(r.x, r.y, r.w, r.h, 14);
+      ring.lineStyle(14, 0xffe07a, 0.25).strokeRoundedRect(r.x - 6, r.y - 6, r.w + 12, r.h + 12, 18);
+      ring.setAlpha(1);
+      tw.push(this.tweens.add({ targets: ring, alpha: 0.45, duration: 450, yoyo: true, repeat: -1 }));
+      const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+      hand.setPosition(cx, cy).setAlpha(1);
+      if (st.drag) tw.push(this.tweens.add({ targets: hand, x: cx + 160, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.inOut' }));
+      else tw.push(this.tweens.add({ targets: hand, y: cy + 12, duration: 260, yoyo: true, repeat: -1 }));
+      // 説明：指しているところと重ならない高さに
+      msg.setText(st.text);
+      const bw = msg.width + 60, bh = msg.height + 34;
+      const by = cy > H / 2 ? r.y - bh - 70 : r.y + r.h + 70;
+      box.clear().fillStyle(0x3a2416, 0.96).fillRoundedRect(W / 2 - bw / 2, by, bw, bh, 16);
+      box.lineStyle(4, 0xffe07a, 1).strokeRoundedRect(W / 2 - bw / 2, by, bw, bh, 16);
+      msg.setPosition(W / 2, by + bh / 2 - 6);
+      dots.setText(steps.map((s, j) => (j === i ? '●' : '○')).join(' ') + '　タップで次へ').setPosition(W / 2, by + bh - 12);
+      if (timer) timer.remove();
+      timer = this.time.delayedCall(2200 * this.speed, () => show(i + 1)); // 速さ×2でも同じ長さ
+    };
+    const end = () => {
+      if (!this.tour) return;
+      if (timer) timer.remove();
+      tw.forEach((t) => t.remove());
+      objs.forEach((o) => o.destroy());
+      this.tour = null;
+      try { localStorage.setItem('tourSeen', '1'); } catch (e) { /* 無視 */ }
+      onEnd?.();
+    };
+    zone.on('pointerdown', () => show(i + 1));
+    this.tour = { end };
+    show(0);
   }
 
   // ---------- 陣営 ----------
@@ -244,7 +310,7 @@ export class BattleScene extends Phaser.Scene {
     const cam = this.cameras.main;
     cam.scrollX = 0;
     this.input.on('pointerdown', (p) => {
-      if (this.over) return;
+      if (this.over || this.tour) return;
       if (this.inMinimap(p)) {
         this.mmDrag = true;
         this.minimapJump(p);
@@ -779,6 +845,7 @@ export class BattleScene extends Phaser.Scene {
     this.dayText = text(this, W / 2, 14, '', 26, '#ffffff', { stroke: INK, strokeThickness: 6 }).setOrigin(0.5, 0).setDepth(D);
     this.timeText = text(this, W / 2, 50, '', 20, '#ffffff', { stroke: INK, strokeThickness: 5 }).setOrigin(0.5, 0).setDepth(D);
     this.speedBtn = button(this, 1060, 36, 110, 52, '速さ×1', () => this.toggleSpeed(), { size: 20 }).setDepth(D);
+    const help = fix(button(this, 966, 36, 52, 52, '？', () => this.runTour(), { size: 26 }).setDepth(D));
     const quit = button(this, 1200, 36, 130, 52, this.rank ? '降参' : 'やめる', () => (this.rank ? this.finish(false, '降参') : this.scene.start('menu')), { size: 20 }).setDepth(D);
     this.buffText = text(this, 20, 18, '', 20, '#ffffff', { stroke: INK, strokeThickness: 5 }).setDepth(D);
     this.waitText = text(this, 278 + 2 * 166 + 7, PANEL_Y + 52, '', 28, '#ffffff', { stroke: INK, strokeThickness: 6 }).setOrigin(0.5).setDepth(305);
@@ -961,7 +1028,7 @@ export class BattleScene extends Phaser.Scene {
 
   // ---------- 毎フレーム ----------
   update(_, deltaMs) {
-    if (this.over) return;
+    if (this.over || this.tour) return; // 遊び方を見ている間は止めておく
     this.updateCamera(Math.min(deltaMs / 1000, 0.05));
     const dt = Math.min(deltaMs / 1000, 0.05) * this.speed;
     this.elapsed += dt;
