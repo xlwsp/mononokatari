@@ -39,6 +39,7 @@ export class BattleScene extends Phaser.Scene {
     if (this.rank) this.stageDef = { name: 'ランク戦', bg: this.rank.bg, baseHp: RULES.playerBaseHp, spawns: [] };
     if (data.power) this.stageDef = { ...this.stageDef, power: data.power }; // 確認用
     this.deck = data.deck;
+    this.adWait = false; // ゲームコレクション（mononokatari.com）の広告を待っているあいだ
     this.auto = data.auto;
     this.skin = data.skin ?? loadSave().skin ?? 'castle_default';
   }
@@ -1320,8 +1321,10 @@ export class BattleScene extends Phaser.Scene {
       this.tweens.add({ targets: icon, y: 380, duration: 400, yoyo: true, repeat: -1 });
       text(this, W / 2 - 90, 390, `新しい仲間：${UNITS[newUnit].name}！`, 30, '#d9412b', { fontStyle: 'bold' }).setOrigin(0, 0.5).setDepth(D);
     }
-    button(this, W / 2 - 140, 520, 240, 76, 'もう一度', () => this.scene.restart({ stage: this.stageIndex, deck: this.deck })).setDepth(D);
-    button(this, W / 2 + 140, 520, 240, 76, 'ステージ選択', () => this.scene.start('menu'), { size: 24 }).setDepth(D);
+    // ゲームコレクション（mononokatari.com）では、ここで広告をはさむ。ふつうに開いたときは すぐ進む
+    const adThen = (name, cb) => { if (this.adWait) return; this.adWait = true; window.PortalAds ? window.PortalAds.breakThen('next', name, cb) : cb(); };
+    button(this, W / 2 - 140, 520, 240, 76, 'もう一度', () => adThen('tenka-again', () => this.scene.restart({ stage: this.stageIndex, deck: this.deck }))).setDepth(D);
+    button(this, W / 2 + 140, 520, 240, 76, 'ステージ選択', () => adThen('tenka-to-menu', () => this.scene.start('menu')), { size: 24 }).setDepth(D);
   }
 
   finishRank(win, reason) {
