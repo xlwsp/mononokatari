@@ -1,5 +1,6 @@
 // バトル中の妖怪1体（ペーパークラフトの切り絵が、ぴょこぴょこ動く）
 // 特殊能力は「ユニット性能仕様書」の通り（data.js の abil）
+import { sfx } from './sfx.js';
 import { DIST, SPEED, UNIT_SIZE, ENEMY_SPEED } from './data.js';
 
 export const LANE_Y = 592; // 地上の妖怪の足もと
@@ -227,6 +228,7 @@ export class Unit {
     }
     if (a.vsBoss && t.def?.boss) d *= a.vsBoss; // 大物狩り
     t.takeDamage(d, this);
+    sfx('hit');
     if (!t.fx) return; // 城やバリスタには状態異常なし
     const now = this.now;
     const time = a.debuffTime;

@@ -1,3 +1,4 @@
+import { sfx } from './sfx.js';
 import { W, H, STAGES, stageBg } from './backgrounds.js';
 import { UNITS, ENEMIES, BATTLE_STAGES, RULES, BUILDINGS, BUILD_MAX, COMMON_CARDS, HAND_FROM_DECK, HAND_FROM_COMMON, cardInfo, SPIRIT, SPIRIT_MAX, AIR_BUILDS, GROUND_BUILDS } from './data.js';
 import { Unit, LANE_Y, canHit } from './Unit.js';
@@ -206,7 +207,10 @@ export class BattleScene extends Phaser.Scene {
         castle.hp = Math.max(0, castle.hp - dmg * RULES.baseDamage);
         gfx.x = gx + Phaser.Math.Between(-4, 4);
         this.time.delayedCall(60, () => (gfx.x = gx));
-        if (castle.hp <= 0) this.finish(side.name === 'enemy');
+        if (castle.hp <= 0) {
+          if (side.name === 'enemy') sfx('castle');
+          this.finish(side.name === 'enemy');
+        }
       },
       label,
     };
@@ -274,6 +278,7 @@ export class BattleScene extends Phaser.Scene {
             if (covered && g.owner !== side.name) {
               g.owner = side.name;
               changed = true;
+              if (side.name === 'player') sfx('flag');
               this.tweens.add({ targets: g.label, scale: 1.4, duration: 150, yoyo: true });
             }
           }
@@ -735,10 +740,12 @@ export class BattleScene extends Phaser.Scene {
     switch (card.kind) {
       case 'unit':
         this.summon(side, c.key);
+        if (side.name === 'player') sfx('summon');
         break;
       case 'build':
       case 'up':
         this.build(side, c.key);
+        if (side.name === 'player') sfx('build');
         if (side.name === 'player') this.popText(card.kind === 'build' ? `${card.name}を建てた！` : `${card.name}！`);
         break;
       case 'common':
@@ -868,6 +875,7 @@ export class BattleScene extends Phaser.Scene {
     c.setSize(w, h).setInteractive({ useHandCursor: true });
     const view = { i, c, bg, shade, w, h, parts: [] };
     c.on('pointerdown', () => {
+      sfx('card');
       if (this.useCard(this.sides.player, i)) return;
       const card = this.sides.player.hand[i] && this.cardState(this.sides.player, this.sides.player.hand[i].key);
       if (card) this.popText(this.cantUse(this.sides.player, card) ?? '', '#ffd0d0');
@@ -942,6 +950,7 @@ export class BattleScene extends Phaser.Scene {
   setNight(night, reason) {
     const changed = this.night !== night;
     this.night = night;
+    if (changed && night) sfx('night');
     this.dayTimer = this.dayLen; // 切り替わったらそこから数え直し
     this.tweens.add({ targets: this.nightBg, alpha: night ? 1 : 0, duration: 1200 });
     if (this.duskBg) this.tweens.add({ targets: this.duskBg, alpha: 0, duration: night ? 1600 : 600 });
@@ -1010,6 +1019,7 @@ export class BattleScene extends Phaser.Scene {
     d.done = true;
     this.sides.player.money += d.value;
     this.collected++;
+    sfx('orb');
     d.c.disableInteractive();
     this.tweens.add({ targets: d.c, x: this.cameras.main.scrollX + 92, y: PANEL_Y + 34, scale: 0.4, duration: 400, ease: 'Quad.easeIn', onComplete: () => d.c.destroy() });
   }

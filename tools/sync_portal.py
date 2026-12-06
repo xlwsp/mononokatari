@@ -17,7 +17,7 @@ import tempfile
 # ---- このゲームの設定 ----
 GAME_ID = 'tenka-touitsu'          # mononokatari.com/games/<GAME_ID>/
 NAME = '天下統一'
-DIRS = ['src', 'lib', 'images/sprites', 'images/bg']  # まるごと入れかえるフォルダ
+DIRS = ['src', 'lib', 'images/sprites', 'images/bg', 'sounds']  # まるごと入れかえるフォルダ
 FILES = ['index.html', 'images/icon.png', 'images/title_tall.jpg']
 BEFORE_GENERATE = []             # ゲームコレクション側で、ページを作り直す前に動かすスクリプト
 
