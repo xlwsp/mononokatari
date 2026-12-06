@@ -1,3 +1,4 @@
+import { sfx } from './sfx.js';
 export const FONT = 'Hiragino Maru Gothic ProN, Hiragino Sans, Noto Sans JP, sans-serif';
 export const INK = '#3a2416';
 
@@ -24,6 +25,7 @@ export function button(scene, x, y, w, h, label, onClick, opts = {}) {
   c.on('pointerdown', () => {
     if (c.enabled === false) return;
     scene.tweens.add({ targets: c, scale: 0.94, duration: 60, yoyo: true });
+    sfx('button');
     onClick();
   });
   c.setEnabled = (v) => {

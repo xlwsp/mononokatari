@@ -92,6 +92,7 @@ export class BattleScene extends Phaser.Scene {
     if (this.sides.enemy.deck) this.newHand(this.sides.enemy);
     if (this.rank) this.banner(`${this.rank.name}（${tierOf(this.rank.rating).name}）`, '⚔ ランク戦 開始！');
     else this.banner(`${sd.name}`, 'たたかい開始！');
+    sfx('start');
     // はじめてのバトルでは、10秒くらいで画面の見かたを指さしで教える（右上の ？ でいつでも見られる）
     const startTut = () => { if (sd.tutorial && !this.tut) this.setupTutorial(); };
     let seen = false;
