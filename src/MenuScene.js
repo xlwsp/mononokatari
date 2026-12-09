@@ -1,7 +1,7 @@
 import { W, STAGES, stageBg } from './backgrounds.js';
 import { UNITS, BUILDINGS, BASE_UNITS, BATTLE_STAGES, TITLE, SUBTITLE, SHOP_PRICES, DECK_SIZE, CASTLE_SKINS, cardInfo, evoPrice } from './data.js';
 import { loadSave, writeSave, addUnit, exportCode, importCode, resetSave, battleDeck } from './save.js';
-import { text, button, cardIcon, INK } from './ui.js';
+import { text, brush, button, cardIcon, panel, INK, WASHI, KIN, SHU } from './ui.js';
 import { RANK_UNLOCK_STAGE, tierOf } from './rank.js';
 
 const INK_HEX = 0x3a2416;
@@ -15,13 +15,14 @@ export class MenuScene extends Phaser.Scene {
   create() {
     this.save = loadSave();
     stageBg(this, STAGES[0], false);
-    this.add.rectangle(W / 2, 360, W, 720, 0xfff4dc, 0.35);
+    this.add.rectangle(W / 2, 360, W, 720, 0x0e0a1f, 0.55); // 墨夜の色をうすくかぶせる
 
-    text(this, 24, 16, `${TITLE} ${SUBTITLE}`, 32, '#ffffff', { stroke: INK, strokeThickness: 7 });
-    this.coinText = text(this, W - 24, 22, '', 26, '#ffffff', { stroke: INK, strokeThickness: 6 }).setOrigin(1, 0);
+    brush(this, 24, 12, `${TITLE} ${SUBTITLE}`, 34, KIN);
+    this.coinText = brush(this, W - 24, 18, '', 28, KIN).setOrigin(1, 0);
+    button(this, W - 300, 38, 170, 50, '📖 遊び方', () => this.scene.start('howto'), { size: 20, fill: 0xffd36a });
 
     // ステージ
-    text(this, 24, 70, 'ステージをえらぶ（押すとバトル開始）', 24, INK);
+    text(this, 24, 70, 'ステージをえらぶ（押すとバトル開始）', 22, WASHI, { stroke: '#000000', strokeThickness: 3 });
     BATTLE_STAGES.forEach((sd, i) => {
       const unlocked = i === 0 || this.save.cleared.includes(i - 1);
       const done = this.save.cleared.includes(i);
@@ -31,11 +32,11 @@ export class MenuScene extends Phaser.Scene {
     });
 
     // 編成
-    this.deckTitle = text(this, 24, 205, '', 24, INK);
+    this.deckTitle = text(this, 24, 205, '', 20, WASHI, { stroke: '#000000', strokeThickness: 3 });
     this.evoMode = false;
     const keys = [...BASE_UNITS, ...Object.keys(BUILDINGS)];
     this.cells = keys.map((key, i) => this.makeCell(key, cardInfo(key), 66 + (i % 10) * 127, 288 + Math.floor(i / 10) * 120));
-    this.toast = text(this, W / 2, 622, '', 24, '#ffffff', { stroke: INK, strokeThickness: 6 }).setOrigin(0.5);
+    this.toast = text(this, W / 2, 622, '', 24, KIN, { stroke: '#000000', strokeThickness: 5 }).setOrigin(0.5);
     this.refresh();
 
     button(this, W - 110, 690, 190, 46, '背景を見る', () => this.scene.start('preview'), { size: 18 });
@@ -64,18 +65,16 @@ export class MenuScene extends Phaser.Scene {
     const add = (o) => (parts.push(o.setDepth(D)), o);
     const close = () => parts.forEach((p) => p.destroy());
     add(this.add.rectangle(W / 2, 360, W, 720, 0x000000, 0.55).setInteractive());
-    const g = add(this.add.graphics());
-    g.fillStyle(INK_HEX, 1).fillRoundedRect(W / 2 - 364, 64, 728, 592, 24);
-    g.fillStyle(0xfff4dc, 1).fillRoundedRect(W / 2 - 360, 68, 720, 584, 22);
-    add(text(this, W / 2, 112, '💾 セーブ', 40, INK, { fontStyle: 'bold' }).setOrigin(0.5));
-    add(text(this, W / 2, 168, '進み具合はこの端末に自動で保存されています。\n別の端末で遊ぶときやバックアップには、セーブコードを使ってね。', 20, '#6a4a36', { align: 'center' }).setOrigin(0.5));
+    add(panel(this, W / 2 - 360, 68, 720, 584));
+    add(brush(this, W / 2, 112, 'セーブ', 42, KIN).setOrigin(0.5));
+    add(text(this, W / 2, 168, '進み具合はこの端末に自動で保存されています。\n別の端末で遊ぶときやバックアップには、セーブコードを使ってね。', 20, WASHI, { align: 'center' }).setOrigin(0.5));
 
     add(button(this, W / 2 - 170, 260, 310, 70, 'セーブコードをコピー', () => this.copyCode(), { size: 22 }));
     add(button(this, W / 2 + 170, 260, 310, 70, 'セーブコードで読み込む', () => this.loadCode(), { size: 22 }));
     add(button(this, W / 2 - 170, 350, 310, 70, 'ファイルに保存', () => this.downloadSave(), { size: 22 }));
     add(button(this, W / 2 + 170, 350, 310, 70, 'ファイルから読み込む', () => this.uploadSave(), { size: 22 }));
-    add(button(this, W / 2, 450, 310, 60, 'はじめからやり直す', () => this.resetAll(), { size: 20, color: '#d9412b' }));
-    this.saveMsg = add(text(this, W / 2, 525, '', 22, '#d9412b').setOrigin(0.5));
+    add(button(this, W / 2, 450, 310, 60, 'はじめからやり直す', () => this.resetAll(), { size: 20, color: SHU }));
+    this.saveMsg = add(text(this, W / 2, 525, '', 22, KIN).setOrigin(0.5));
     add(button(this, W / 2, 595, 220, 64, '閉じる', close, { size: 24 }));
   }
 
@@ -254,7 +253,7 @@ export class MenuScene extends Phaser.Scene {
       const n = this.save.deck.indexOf(cell.key);
       const { bg, w, h } = cell;
       bg.clear();
-      bg.fillStyle(n >= 0 ? 0xd9412b : INK_HEX, 1).fillRoundedRect(-w / 2 - 4, -h / 2 - 4, w + 8, h + 8, 16);
+      bg.fillStyle(n >= 0 ? 0xc8371d : 0xd9b45a, 1).fillRoundedRect(-w / 2 - 4, -h / 2 - 4, w + 8, h + 8, 16);
       // 召喚カード=青・建築カード=緑
       bg.fillStyle(!owned ? 0xb8ada0 : cell.building ? (n >= 0 ? 0xc8ebb8 : 0xe6f4dc) : n >= 0 ? 0xc8dcff : 0xe6eeff, 1).fillRoundedRect(-w / 2, -h / 2, w, h, 14);
       cell.order.setText(n >= 0 ? `${n + 1}` : '');

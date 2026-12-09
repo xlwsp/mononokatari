@@ -3,7 +3,7 @@ import { W, H, STAGES, stageBg } from './backgrounds.js';
 import { UNITS, ENEMIES, BATTLE_STAGES, RULES, BUILDINGS, COMMON_CARDS, HAND_FROM_DECK, HAND_FROM_COMMON, cardInfo, cardText, MONSTERS, AIR_BUILDS, maxLv } from './data.js';
 import { Unit, LANE_Y, canHit } from './Unit.js';
 import { loadSave, writeSave, addUnit, battleDeck } from './save.js';
-import { text, button, cardIcon, INK } from './ui.js';
+import { text, brush, button, cardIcon, panel, drawLacquer, INK, WASHI, KIN, SHU } from './ui.js';
 import { tierOf, ratingDelta, aiSkill } from './rank.js';
 import { sendPlayer } from './rankApi.js';
 
@@ -364,7 +364,8 @@ export class BattleScene extends Phaser.Scene {
     const { player, enemy } = this.sides;
     const sx = (x) => MM.x + (Phaser.Math.Clamp(x, 0, WORLD_W) / WORLD_W) * MM.w;
     g.clear();
-    g.fillStyle(0x3a2416, 0.85).fillRoundedRect(MM.x - 6, MM.y - 6, MM.w + 12, MM.h + 12, 8);
+    g.fillStyle(0x1a0909, 0.85).fillRoundedRect(MM.x - 6, MM.y - 6, MM.w + 12, MM.h + 12, 4);
+    g.lineStyle(2, 0xd9b45a, 1).strokeRoundedRect(MM.x - 6, MM.y - 6, MM.w + 12, MM.h + 12, 4);
     g.fillStyle(0xfff4dc, 0.22).fillRect(MM.x, MM.y, MM.w, MM.h);
     const pf = this.front(player);
     const ef = this.front(enemy);
@@ -876,13 +877,14 @@ export class BattleScene extends Phaser.Scene {
   // ---------- UI ----------
   makeUI() {
     const D = 300;
-    const panel = this.add.graphics().setDepth(D);
-    panel.fillStyle(0x2a1a10, 0.35).fillRect(0, PANEL_Y, W, H - PANEL_Y);
-    fix(panel);
+    const ground = this.add.graphics().setDepth(D);
+    ground.fillStyle(0x2a1a10, 0.35).fillRect(0, PANEL_Y, W, H - PANEL_Y);
+    fix(ground);
 
     // 妖力
-    this.moneyText = text(this, 95, PANEL_Y + 38, '', 30, '#ffe08a', { stroke: INK, strokeThickness: 6, fontStyle: 'bold' }).setOrigin(0.5).setDepth(D);
-    this.rateText = text(this, 95, PANEL_Y + 100, '', 15, '#ffffff', { stroke: INK, strokeThickness: 4 }).setOrigin(0.5).setDepth(D);
+    const moneyPlate = panel(this, 14, PANEL_Y + 10, 162, 116, { alpha: 0.9 }).setDepth(D);
+    this.moneyText = brush(this, 95, PANEL_Y + 38, '', 30, KIN).setOrigin(0.5).setDepth(D);
+    this.rateText = text(this, 95, PANEL_Y + 100, '', 14, WASHI, { stroke: '#000000', strokeThickness: 3 }).setOrigin(0.5).setDepth(D);
     this.moneyBar = this.add.graphics().setDepth(D); // 次の1がたまるまでのゲージ
 
     // 手札5枚
@@ -891,8 +893,8 @@ export class BattleScene extends Phaser.Scene {
     this.rerollBtn = button(this, 1180, PANEL_Y + 74, 150, 84, '', () => this.reroll(this.sides.player), { size: 18 }).setDepth(D);
 
     // 上：昼夜・残り時間・速さ・やめる
-    this.dayText = text(this, W / 2, 14, '', 26, '#ffffff', { stroke: INK, strokeThickness: 6 }).setOrigin(0.5, 0).setDepth(D);
-    this.timeText = text(this, W / 2, 50, '', 20, '#ffffff', { stroke: INK, strokeThickness: 5 }).setOrigin(0.5, 0).setDepth(D);
+    this.dayText = brush(this, W / 2, 10, '', 28, WASHI).setOrigin(0.5, 0).setDepth(D);
+    this.timeText = brush(this, W / 2, 48, '', 20, KIN).setOrigin(0.5, 0).setDepth(D);
     this.speedBtn = button(this, 1060, 36, 110, 52, '速さ×1', () => this.toggleSpeed(), { size: 20 }).setDepth(D);
     const help = fix(button(this, 966, 36, 52, 52, '？', () => this.runTour(), { size: 26 }).setDepth(D));
     const quit = button(this, 1200, 36, 130, 52, this.rank ? '降参' : 'やめる', () => (this.rank ? this.finish(false, '降参') : this.scene.start('menu')), { size: 20 }).setDepth(D);
@@ -902,7 +904,7 @@ export class BattleScene extends Phaser.Scene {
     this.mmGfx = this.add.graphics().setDepth(D);
     this.myHpText = text(this, MM.x - 16, MM.y + MM.h / 2, '', 20, '#ffffff', { stroke: INK, strokeThickness: 5 }).setOrigin(1, 0.5).setDepth(D);
     this.foeHpText = text(this, MM.x + MM.w + 16, MM.y + MM.h / 2, '', 20, '#ffffff', { stroke: INK, strokeThickness: 5 }).setOrigin(0, 0.5).setDepth(D);
-    for (const o of [this.moneyText, this.rateText, this.moneyBar, this.rerollBtn, this.dayText, this.timeText, this.speedBtn, quit, this.buffText, this.waitText, this.mmGfx, this.myHpText, this.foeHpText, ...labels]) fix(o);
+    for (const o of [moneyPlate, this.moneyText, this.rateText, this.moneyBar, this.rerollBtn, this.dayText, this.timeText, this.speedBtn, quit, this.buffText, this.waitText, this.mmGfx, this.myHpText, this.foeHpText, ...labels]) fix(o);
     for (const v of this.cardViews) fix(v.c);
   }
 
@@ -1000,9 +1002,12 @@ export class BattleScene extends Phaser.Scene {
   }
 
   banner(title, sub = '') {
-    const t1 = fix(text(this, W / 2, 230, title, 54, '#ffffff', { stroke: INK, strokeThickness: 10 }).setOrigin(0.5).setDepth(400));
-    const t2 = fix(text(this, W / 2, 292, sub, 26, '#ffffff', { stroke: INK, strokeThickness: 6 }).setOrigin(0.5).setDepth(400));
-    for (const t of [t1, t2]) {
+    // 漆の札に筆文字（ほかのゲームの見出しと同じ）
+    const t1 = fix(brush(this, W / 2, 238, title, 48, KIN).setOrigin(0.5).setDepth(401));
+    const t2 = fix(text(this, W / 2, 292, sub, 22, WASHI, { stroke: '#000000', strokeThickness: 3 }).setOrigin(0.5).setDepth(401));
+    const bw = Math.max(t1.width, t2.width) + 80;
+    const plate = fix(panel(this, W / 2 - bw / 2, 196, bw, 124).setDepth(400));
+    for (const t of [t1, t2, plate]) {
       t.setAlpha(0);
       this.tweens.add({ targets: t, alpha: 1, duration: 200, hold: 1300, yoyo: true, onComplete: () => t.destroy() });
     }
@@ -1341,7 +1346,7 @@ export class BattleScene extends Phaser.Scene {
     ];
     const box = this.add.container(0, 0).setDepth(450);
     const bg = this.add.graphics();
-    const msg = text(this, W / 2, TUT_Y, '', 26, INK, { align: 'center' }).setOrigin(0.5);
+    const msg = text(this, W / 2, TUT_Y, '', 24, WASHI, { align: 'center' }).setOrigin(0.5);
     const hand = text(this, 0, 0, '', 56).setOrigin(0.5);
     box.add([bg, msg, hand]);
     fix(box);
@@ -1368,8 +1373,7 @@ export class BattleScene extends Phaser.Scene {
     const w = tut.msg.width + 60;
     const h = tut.msg.height + 30;
     tut.bg.clear();
-    tut.bg.fillStyle(0x3a2416, 1).fillRoundedRect(W / 2 - w / 2 - 4, TUT_Y - h / 2 - 4, w + 8, h + 8, 18);
-    tut.bg.fillStyle(0xfffaf0, 1).fillRoundedRect(W / 2 - w / 2, TUT_Y - h / 2, w, h, 16);
+    drawLacquer(tut.bg, W / 2 - w / 2, TUT_Y - h / 2, w, h, { cut: 14, studs: false });
     tut.hand.setVisible(!!step.at);
     if (step.at) tut.hand.setText(step.at.up ? '👆' : '👇').setPosition(step.at.x, step.at.y);
   }
@@ -1413,17 +1417,15 @@ export class BattleScene extends Phaser.Scene {
 
     const D = 500;
     this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.55).setDepth(D).setInteractive();
-    const box = this.add.graphics().setDepth(D);
-    box.fillStyle(0x3a2416, 1).fillRoundedRect(W / 2 - 304, 124, 608, 482, 24);
-    box.fillStyle(0xfff4dc, 1).fillRoundedRect(W / 2 - 300, 128, 600, 474, 22);
-    text(this, W / 2, 200, win ? '勝利！' : '敗北…', 72, win ? '#d9412b' : '#4a4a6a', { fontStyle: 'bold' }).setOrigin(0.5).setDepth(D);
-    text(this, W / 2, 265, reason, 24).setOrigin(0.5).setDepth(D);
-    text(this, W / 2, 310, `小判 +${reward}（所持 ${save.coins}）`, 30).setOrigin(0.5).setDepth(D);
+    panel(this, W / 2 - 300, 128, 600, 474).setDepth(D);
+    brush(this, W / 2, 200, win ? '勝利' : '敗北', 80, win ? KIN : '#b8b0d0', { shadow: { offsetX: 0, offsetY: 0, color: win ? '#e8583a' : '#6a5aa0', blur: 18, fill: true } }).setOrigin(0.5).setDepth(D);
+    text(this, W / 2, 265, reason, 24, WASHI).setOrigin(0.5).setDepth(D);
+    text(this, W / 2, 310, `小判 +${reward}（所持 ${save.coins}）`, 28, KIN).setOrigin(0.5).setDepth(D);
     if (newUnit) {
       const icon = this.add.image(W / 2 - 150, 390, newUnit).setDepth(D);
       icon.setScale(80 / icon.height);
       this.tweens.add({ targets: icon, y: 380, duration: 400, yoyo: true, repeat: -1 });
-      text(this, W / 2 - 90, 390, `新しい仲間：${UNITS[newUnit].name}！`, 30, '#d9412b', { fontStyle: 'bold' }).setOrigin(0, 0.5).setDepth(D);
+      text(this, W / 2 - 90, 390, `新しい仲間：${UNITS[newUnit].name}！`, 30, SHU, { fontStyle: 'bold', stroke: '#000000', strokeThickness: 3 }).setOrigin(0, 0.5).setDepth(D);
     }
     // ゲームコレクション（mononokatari.com）では、ここで広告をはさむ。ふつうに開いたときは すぐ進む
     const adThen = (name, cb) => { if (this.adWait) return; this.adWait = true; window.PortalAds ? window.PortalAds.breakThen('next', name, cb) : cb(); };
@@ -1449,20 +1451,18 @@ export class BattleScene extends Phaser.Scene {
 
     const D = 500;
     this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.55).setDepth(D).setInteractive();
-    const box = this.add.graphics().setDepth(D);
-    box.fillStyle(0x3a2416, 1).fillRoundedRect(W / 2 - 304, 124, 608, 482, 24);
-    box.fillStyle(0xfff4dc, 1).fillRoundedRect(W / 2 - 300, 128, 600, 474, 22);
-    text(this, W / 2, 195, win ? '勝利！' : '敗北…', 72, win ? '#d9412b' : '#4a4a6a', { fontStyle: 'bold' }).setOrigin(0.5).setDepth(D);
-    text(this, W / 2, 255, `vs ${this.rank.name}　${reason}`, 22).setOrigin(0.5).setDepth(D);
+    panel(this, W / 2 - 300, 128, 600, 474).setDepth(D);
+    brush(this, W / 2, 195, win ? '勝利' : '敗北', 80, win ? KIN : '#b8b0d0', { shadow: { offsetX: 0, offsetY: 0, color: win ? '#e8583a' : '#6a5aa0', blur: 18, fill: true } }).setOrigin(0.5).setDepth(D);
+    text(this, W / 2, 255, `vs ${this.rank.name}　${reason}`, 22, WASHI).setOrigin(0.5).setDepth(D);
     const sign = delta >= 0 ? '+' : '';
-    text(this, W / 2, 310, `レート ${before} → ${r.rating}（${sign}${delta}）`, 30, delta >= 0 ? '#d9412b' : '#4a4a6a').setOrigin(0.5).setDepth(D);
+    text(this, W / 2, 310, `レート ${before} → ${r.rating}（${sign}${delta}）`, 30, delta >= 0 ? KIN : '#b8b0d0').setOrigin(0.5).setDepth(D);
     text(this, W / 2, 360, tier.name, 40, tier.color, { fontStyle: 'bold', stroke: '#3a2416', strokeThickness: 4 }).setOrigin(0.5).setDepth(D);
     if (tier !== beforeTier) {
       const up = tier.min > beforeTier.min;
-      const t = text(this, W / 2, 412, up ? `ランクアップ！ ${beforeTier.name} → ${tier.name}` : `ランクダウン… ${beforeTier.name} → ${tier.name}`, 26, up ? '#d9412b' : '#4a4a6a', { fontStyle: 'bold' }).setOrigin(0.5).setDepth(D);
+      const t = text(this, W / 2, 412, up ? `ランクアップ！ ${beforeTier.name} → ${tier.name}` : `ランクダウン… ${beforeTier.name} → ${tier.name}`, 26, up ? SHU : '#b8b0d0', { fontStyle: 'bold', stroke: '#000000', strokeThickness: 3 }).setOrigin(0.5).setDepth(D);
       if (up) this.tweens.add({ targets: t, scale: 1.1, duration: 400, yoyo: true, repeat: -1 });
     } else {
-      text(this, W / 2, 412, `小判 +${reward}`, 24).setOrigin(0.5).setDepth(D);
+      text(this, W / 2, 412, `小判 +${reward}`, 24, KIN).setOrigin(0.5).setDepth(D);
     }
     button(this, W / 2 - 140, 520, 240, 76, 'ランク戦へ', () => this.scene.start('rank')).setDepth(D);
     button(this, W / 2 + 140, 520, 240, 76, 'メニュー', () => this.scene.start('menu')).setDepth(D);

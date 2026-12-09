@@ -1,7 +1,10 @@
 import { W, H, STAGES, stageBg } from './backgrounds.js';
 import { cardInfo } from './data.js';
 import { loadSave, writeSave, battleDeck } from './save.js';
-import { text, button, cardIcon, INK } from './ui.js';
+import { text as baseText, brush, button, cardIcon, drawLacquer, INK, WASHI, KIN, SHU } from './ui.js';
+
+// この画面は暗い漆の板の上に字を書くので、墨色の字は和紙色にする（ほかのゲームと同じ見た目）
+const text = (scene, x, y, str, size, color = WASHI, extra) => baseText(scene, x, y, str, size, color === INK ? WASHI : color, extra);
 import { tierOf, tierProgress, seasonLabel, rollSeason, botPool, pickOpponents, validDeck } from './rank.js';
 import { sendPlayer, fetchOpponents, fetchRanking } from './rankApi.js';
 
@@ -21,7 +24,7 @@ export class RankScene extends Phaser.Scene {
 
     stageBg(this, STAGES[3], false);
     this.add.rectangle(W / 2, H / 2, W, H, 0x1b1530, 0.45);
-    text(this, 24, 16, '⚔ ランク戦', 38, '#ffffff', { stroke: INK, strokeThickness: 8, fontStyle: 'bold' });
+    brush(this, 24, 12, 'ランク戦', 42, KIN);
     text(this, 250, 30, seasonLabel(r.season), 22, '#ffd36a', { stroke: INK, strokeThickness: 5 });
     button(this, W - 100, 40, 170, 56, 'もどる', () => this.scene.start('menu'), { size: 22 });
 
@@ -38,8 +41,7 @@ export class RankScene extends Phaser.Scene {
 
   panel(x, y, w, h) {
     const g = this.add.graphics();
-    g.fillStyle(INK_HEX, 1).fillRoundedRect(x - 4, y - 4, w + 8, h + 8, 20);
-    g.fillStyle(0xfff4dc, 1).fillRoundedRect(x, y, w, h, 18);
+    drawLacquer(g, x, y, w, h, { cut: 16, studs: false });
     return g;
   }
 
@@ -54,13 +56,13 @@ export class RankScene extends Phaser.Scene {
     text(this, 244, 315, `レート ${r.rating}`, 30).setOrigin(0.5);
     const g = this.add.graphics();
     g.fillStyle(INK_HEX, 1).fillRoundedRect(74, 345, 340, 22, 11);
-    g.fillStyle(0xffd36a, 1).fillRoundedRect(77, 348, Math.max(16, 334 * ratio), 16, 8);
-    text(this, 244, 385, next ? `次の「${next.name}」まで あと ${next.min - r.rating}` : '最高ランク！', 18, '#6a4a36').setOrigin(0.5);
+    g.fillStyle(0xd9b45a, 1).fillRoundedRect(77, 348, Math.max(16, 334 * ratio), 16, 8);
+    text(this, 244, 385, next ? `次の「${next.name}」まで あと ${next.min - r.rating}` : '最高ランク！', 18, '#d8c8a8').setOrigin(0.5);
     text(this, 244, 425, `${r.wins}勝 ${r.losses}敗　最高 ${tierOf(r.best).name}（${r.best}）`, 20).setOrigin(0.5);
 
     text(this, 244, 470, 'あなたの防衛デッキ', 22, INK, { fontStyle: 'bold' }).setOrigin(0.5);
     this.iconRow(battleDeck(this.save), 244, 540, 64);
-    text(this, 244, 640, '今のデッキが、ほかの人と戦うときの\n相手側のデッキ（防衛デッキ）になります。\nデッキはメニューで変えられます。', 15, '#6a4a36', { align: 'center' }).setOrigin(0.5);
+    text(this, 244, 640, '今のデッキが、ほかの人と戦うときの\n相手側のデッキ（防衛デッキ）になります。\nデッキはメニューで変えられます。', 15, '#d8c8a8', { align: 'center' }).setOrigin(0.5);
   }
 
   /** デッキのカードを5枚ずつ2段に並べる */
@@ -93,8 +95,7 @@ export class RankScene extends Phaser.Scene {
     const c = this.add.container(0, 0);
     this.oppLayer.add(c);
     const g = this.add.graphics();
-    g.fillStyle(INK_HEX, 1).fillRoundedRect(x - 4, y - 4, 778, 160, 18);
-    g.fillStyle(0xfffaf0, 1).fillRoundedRect(x, y, 770, 152, 16);
+    drawLacquer(g, x, y, 770, 152, { cut: 14, studs: false });
     c.add(g);
     const tier = tierOf(o.rating);
     c.add(text(this, x + 24, y + 18, o.name + (o.bot ? '' : '  🌐'), 26, INK, { fontStyle: 'bold' }));
@@ -142,7 +143,7 @@ export class RankScene extends Phaser.Scene {
       if (!p) return add(text(this, W / 2, y, '…', 22).setOrigin(0.5));
       const place = list.indexOf(p) + 1;
       const me = p.id === r.id;
-      const color = me ? '#d9412b' : INK;
+      const color = me ? SHU : INK;
       add(text(this, W / 2 - 290, y, `${place}位`, 22, color).setOrigin(0, 0.5));
       add(text(this, W / 2 - 200, y, p.name + (me ? '（あなた）' : ''), 22, color, { fontStyle: me ? 'bold' : 'normal' }).setOrigin(0, 0.5));
       const t = tierOf(p.rating);
@@ -157,7 +158,7 @@ export class RankScene extends Phaser.Scene {
     const add = (o) => (parts.push(o.setDepth(600)), o);
     add(this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.6).setInteractive());
     add(this.panel(W / 2 - 300, 220, 600, 260));
-    add(text(this, W / 2, 270, title, 34, '#d9412b', { fontStyle: 'bold' }).setOrigin(0.5));
+    add(text(this, W / 2, 270, title, 34, SHU, { fontStyle: 'bold' }).setOrigin(0.5));
     add(text(this, W / 2, 335, msg, 20, INK, { align: 'center', wordWrap: { width: 540 } }).setOrigin(0.5));
     add(button(this, W / 2, 420, 180, 56, 'OK', () => parts.forEach((p) => p.destroy()), { size: 24 }));
   }

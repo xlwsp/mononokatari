@@ -4,10 +4,11 @@ import { MenuScene } from './MenuScene.js';
 import { BattleScene } from './BattleScene.js';
 import { PreviewScene } from './PreviewScene.js';
 import { RankScene } from './RankScene.js';
+import { HowToScene } from './HowToScene.js';
 
-// 字（Zen Maru Gothic）が読みこまれてから始める（3秒待ってもだめなら、そのまま始める）
+// 字（Zen Maru Gothic・Yuji Syuku）が読みこまれてから始める（3秒待ってもだめなら、そのまま始める）
 const fontReady = Promise.race([
-  Promise.all(['500 24px "Zen Maru Gothic"', '700 24px "Zen Maru Gothic"'].map((f) => document.fonts?.load(f, 'モノノカタリ妖力'))),
+  Promise.all(['500 24px "Zen Maru Gothic"', '700 24px "Zen Maru Gothic"', '24px "Yuji Syuku"'].map((f) => document.fonts?.load(f, 'モノノカタリ妖力'))),
   new Promise((r) => setTimeout(r, 3000)),
 ]).catch(() => {});
 await fontReady;
@@ -22,5 +23,5 @@ window.game = new Phaser.Game({
   input: { activePointers: 3 },
   // 確認用（?auto=1）はタイマーで動かす（ヘッドレスのブラウザでも時間が進むように）
   fps: { forceSetTimeOut: new URLSearchParams(location.search).get('auto') === '1', target: 60 },
-  scene: [BootScene, TitleScene, MenuScene, BattleScene, RankScene, PreviewScene],
+  scene: [BootScene, TitleScene, MenuScene, BattleScene, RankScene, PreviewScene, HowToScene],
 });

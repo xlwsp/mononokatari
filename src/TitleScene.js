@@ -26,7 +26,8 @@ export class TitleScene extends Phaser.Scene {
     } catch {}
     // はじめての人はチュートリアルへ
     const save = loadSave();
-    if (!save.cleared.includes(0)) this.scene.start('battle', { stage: 0, deck: battleDeck(save) });
+    // はじめての人は、絵つきの遊び方を見てからチュートリアルへ
+    if (!save.cleared.includes(0)) this.scene.start('howto', { next: { scene: 'battle', data: { stage: 0, deck: battleDeck(save) } } });
     else this.scene.start('menu');
   }
 }
