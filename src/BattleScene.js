@@ -191,8 +191,8 @@ export class BattleScene extends Phaser.Scene {
   }
 
   makeCastle(side, x, hp) {
-    // 自分の城はえらんだ見た目（スキン）、ストーリーの敵は百鬼夜行の岩屋、ランク戦の相手はいつもの城
-    const key = side.name === 'player' ? this.skin : this.rank ? this.rank.skin ?? 'castle_default' : 'castle_enemy';
+    // 自分の城はえらんだ見た目（スキン）、敵の城はストーリーもランク戦も敵陣の城
+    const key = side.name === 'player' ? this.skin : 'castle_enemy';
     const gfx = this.add.image(x, LANE_Y + 26, key).setOrigin(0.5, 1).setDepth(5);
     gfx.setScale(250 / gfx.height);
     gfx.setFlipX(side.name === 'enemy' && key !== 'castle_enemy'); // 入り口が前に来るように
@@ -941,11 +941,14 @@ export class BattleScene extends Phaser.Scene {
         back.lineStyle(2, 0xd9b88a, 0.8).strokeRoundedRect(-v.w / 2 + 12, -v.h / 2 + 12, v.w - 24, v.h - 24, 7);
         v.c.add(back);
         v.parts = [back];
+        v.c.setVisible(true);
         v.shade.clear();
         fix(v.c);
       }
       return;
     }
+    // デッキが少なくて5枚に足りないときは、あまったわくを隠す
+    this.cardViews.forEach((v, i) => v.c.setVisible(i < side.hand.length));
     side.hand.forEach((h, i) => {
       const v = this.cardViews[i];
       v.parts.forEach((p) => p.destroy());
