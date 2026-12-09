@@ -181,7 +181,7 @@ export const BATTLE_STAGES = [
   },
 ];
 // ---------- 妖怪のレベル ----------
-// ストーリーをクリアすると、デッキに入れていた妖怪が経験値をもらう。レベルが上がると体力・攻撃が上がる
+// ストーリーで「月のしずく」をもらう → デッキ編成の「レベル強化」を長押しすると、しずくが経験値になってゲージがたまる
 // 進化は Lv.EVO_LEVEL から（小判も使う）。進化してもレベルはそのまま
 export const MAX_LEVEL = 50;
 export const EVO_LEVEL = 10;
@@ -271,7 +271,8 @@ ERA_STAGES.forEach(([name, area, bg, era], j) => {
     builds: ERA_BUILDS[(j + Math.floor(j / 12)) % ERA_BUILDS.length],
   });
 });
-for (const [i, sd] of BATTLE_STAGES.entries()) sd.exp ??= 60 + i * 30; // クリアしたときにデッキの妖怪がもらう経験値
+for (const [i, sd] of BATTLE_STAGES.entries()) sd.drops ??= (60 + i * 30) * 3; // クリアしたときにもらう「月のしずく」（デッキ編成で好きな妖怪のレベル強化に使う）
+export const DROP = { name: '月のしずく', icon: '💧' };
 
 // 章。百鬼夜行の親玉を追って、時代をめぐる。stages は BATTLE_STAGES の番号
 const CH = [

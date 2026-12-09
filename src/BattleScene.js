@@ -1,6 +1,6 @@
 import { sfx } from './sfx.js';
 import { W, H, STAGES, stageBg } from './backgrounds.js';
-import { UNITS, ENEMIES, BATTLE_STAGES, RULES, BUILDINGS, COMMON_CARDS, HAND_FROM_DECK, HAND_FROM_COMMON, cardInfo, cardText, MONSTERS, AIR_BUILDS, maxLv, levelPower, MAX_LEVEL, expToNext, CHAPTERS } from './data.js';
+import { UNITS, ENEMIES, BATTLE_STAGES, RULES, BUILDINGS, COMMON_CARDS, HAND_FROM_DECK, HAND_FROM_COMMON, cardInfo, cardText, MONSTERS, AIR_BUILDS, maxLv, levelPower, MAX_LEVEL, expToNext, CHAPTERS, DROP } from './data.js';
 import { Unit, LANE_Y, canHit } from './Unit.js';
 import { loadSave, writeSave, addUnit, battleDeck, battleLevels, addExp, unitLevel } from './save.js';
 import { text, brush, button, cardIcon, panel, drawLacquer, INK, WASHI, KIN, SHU } from './ui.js';
@@ -1423,13 +1423,9 @@ export class BattleScene extends Phaser.Scene {
     save.coins += reward;
     if (win && !save.cleared.includes(this.stageIndex)) save.cleared.push(this.stageIndex);
     const newUnit = win && this.stageDef.unlock && addUnit(save, this.stageDef.unlock) ? this.stageDef.unlock : null;
-    // 経験値：デッキに入れていた妖怪みんなに（負けても 1/3）
-    const exp = Math.round((this.stageDef.exp ?? 60) * (win ? 1 : 1 / 3));
-    const ups = [];
-    for (const k of new Set(this.deck.filter((k) => UNITS[k]))) {
-      const before = unitLevel(save, k);
-      if (addExp(save, k, exp)) ups.push({ k, before, after: unitLevel(save, k) });
-    }
+    // 月のしずく（負けても 1/3）。デッキ編成の「レベル強化」で、好きな妖怪に使う
+    const drops = Math.round((this.stageDef.drops ?? 180) * (win ? 1 : 1 / 3));
+    save.drops += drops;
     writeSave(save);
     this.tut?.box.destroy();
 
@@ -1447,18 +1443,12 @@ export class BattleScene extends Phaser.Scene {
     }
     text(this, W / 2, 265, msg, 24, msg === reason ? WASHI : KIN, { fontStyle: msg === reason ? '' : 'bold' }).setOrigin(0.5).setDepth(D);
     text(this, W / 2, 304, `小判 +${reward}（所持 ${save.coins}）`, 26, KIN).setOrigin(0.5).setDepth(D);
-    text(this, W / 2, 338, `デッキの妖怪に 経験値 +${exp}`, 22, WASHI).setOrigin(0.5).setDepth(D);
-    // レベルが上がった妖怪
-    ups.slice(0, 5).forEach((u, i) => {
-      const x = W / 2 + (i - (Math.min(5, ups.length) - 1) / 2) * 110;
-      const icon = this.add.image(x, 448, u.k).setDepth(D);
-      icon.setScale(52 / icon.height);
-      this.tweens.add({ targets: icon, y: 440, duration: 350, yoyo: true, repeat: -1, delay: i * 80 });
-      text(this, x, 484, `Lv${u.before}→${u.after}`, 16, KIN, { stroke: '#000000', strokeThickness: 3 }).setOrigin(0.5).setDepth(D);
-    });
-    if (ups.length) brush(this, W / 2, 410, 'レベルアップ！', 22, SHU).setOrigin(0.5).setDepth(D);
+    const dropT = text(this, W / 2, 342, `${DROP.icon} ${DROP.name} +${drops}（所持 ${save.drops}）`, 24, '#9fe0ff', { fontStyle: 'bold', stroke: '#000000', strokeThickness: 3 }).setOrigin(0.5).setDepth(D);
+    this.tweens.add({ targets: dropT, scale: 1.08, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    text(this, W / 2, 476, 'デッキ編成の「レベル強化」で、好きな妖怪に使えるよ', 16, WASHI).setOrigin(0.5).setDepth(D);
+    const ups = [];
     if (newUnit) {
-      const y = ups.length ? 376 : 390;
+      const y = ups.length ? 376 : 410;
       const icon = this.add.image(W / 2 - 150, y, newUnit).setDepth(D);
       icon.setScale((ups.length ? 40 : 80) / icon.height);
       this.tweens.add({ targets: icon, y: y - 8, duration: 400, yoyo: true, repeat: -1 });

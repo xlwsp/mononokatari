@@ -1,7 +1,8 @@
 // デッキ編成：タブでしぼりこみ → 大きなカードの一覧 → 右に くわしい説明 → 下にデッキ10枠
+import { sfx } from './sfx.js';
 import { W, H } from './backgrounds.js';
-import { UNITS, BUILDINGS, BASE_UNITS, BATTLE_STAGES, SHOP_PRICES, DECK_SIZE, UNIT_TEXT, EVO_LEVEL, MAX_LEVEL, evoPrice, expToNext, levelPower, DIST, SPEED } from './data.js';
-import { loadSave, writeSave, addUnit, unitLevel } from './save.js';
+import { UNITS, BUILDINGS, BASE_UNITS, BATTLE_STAGES, SHOP_PRICES, DECK_SIZE, UNIT_TEXT, EVO_LEVEL, MAX_LEVEL, evoPrice, expToNext, levelPower, DIST, SPEED, DROP } from './data.js';
+import { loadSave, writeSave, addUnit, unitLevel, addExp } from './save.js';
 import { text, brush, button, panel, makeCard, WASHI, KIN, SHU } from './ui.js';
 
 const TABS = [
@@ -23,6 +24,7 @@ export class DeckScene extends Phaser.Scene {
 
   create() {
     this.save = loadSave();
+    this.pour = null;
     this.tab = 'all';
     this.sel = this.save.deck.find((k) => UNITS[k]) ?? BASE_UNITS[0];
     this.scroll = 0;
@@ -59,7 +61,7 @@ export class DeckScene extends Phaser.Scene {
     this.deckRow = this.add.container(0, 0);
     text(this, 30, 676, 'カードをドラッグで\n入れる・外す・並びかえ', 12, '#d8c8a8');
     this.dropMark = this.add.graphics().setDepth(90);
-    this.toast = text(this, W / 2 + 90, 32, '', 20, KIN, { stroke: '#000000', strokeThickness: 4 }).setOrigin(0.5).setDepth(50);
+    this.toast = text(this, 450, 32, '', 20, KIN, { stroke: '#000000', strokeThickness: 4 }).setOrigin(0.5).setDepth(50);
 
     this.setTab('all');
   }
@@ -170,14 +172,13 @@ export class DeckScene extends Phaser.Scene {
       add(brush(this, DET.x + 180, DET.y + 30, owned ? def.name : '？？？', 32, KIN));
       add(text(this, DET.x + 182, DET.y + 76, `【${role}】${def.air ? '空' : '地上'}・${{ melee: '近接', mid: '中距離', far: '遠隔' }[def.reach]}`, 16, WASHI));
       if (owned) {
-        add(brush(this, DET.x + 182, DET.y + 104, `Lv ${lv}`, 28, KIN));
-        // 経験値のゲージ
-        const g = add(this.add.graphics());
-        const need = expToNext(lv);
-        const r = lv >= MAX_LEVEL ? 1 : l.exp / need;
-        g.fillStyle(0x1a0909, 1).fillRoundedRect(DET.x + 270, DET.y + 116, 170, 14, 6);
-        g.fillStyle(0x7ad6ff, 1).fillRoundedRect(DET.x + 272, DET.y + 118, 166 * r, 10, 5);
-        add(text(this, DET.x + 355, DET.y + 144, lv >= MAX_LEVEL ? '最大レベル！' : `次のレベルまで 経験値 ${need - l.exp}`, 13, WASHI).setOrigin(0.5));
+        this.lvText = add(brush(this, DET.x + 182, DET.y + 100, `Lv ${lv}`, 28, KIN));
+        // 経験値のゲージ（「レベル強化」を長押しすると、月のしずくが流れこんでたまっていく）
+        this.gaugeG = add(this.add.graphics());
+        this.needText = add(text(this, DET.x + 355, DET.y + 136, '', 12, WASHI).setOrigin(0.5));
+        const lb = add(button(this, DET.x + 330, DET.y + 168, 220, 40, `⬆ レベル強化（長押し）`, () => this.startPour(key), { size: 15, fill: 0x9fe0ff }));
+        lb.setEnabled(lv < MAX_LEVEL);
+        this.drawGauge(key);
       }
       // 能力の数字（レベルのぶん強くなっている）
       const p = levelPower(owned ? lv : 1);
@@ -228,6 +229,74 @@ export class DeckScene extends Phaser.Scene {
     }
   }
 
+  // ---------- レベル強化（月のしずくを流しこむ） ----------
+  drawGauge(key) {
+    const g = this.gaugeG;
+    if (!g?.active) return;
+    const lv = unitLevel(this.save, key);
+    const l = this.save.levels[key] ?? { lv: 1, exp: 0 };
+    const need = expToNext(lv);
+    const r = lv >= MAX_LEVEL ? 1 : Math.min(1, l.exp / need);
+    g.clear();
+    g.fillStyle(0x1a0909, 1).fillRoundedRect(DET.x + 270, DET.y + 112, 170, 16, 7);
+    g.fillStyle(this.pour ? 0xbff0ff : 0x7ad6ff, 1).fillRoundedRect(DET.x + 272, DET.y + 114, Math.max(4, 166 * r), 12, 6);
+    this.lvText.setText(`Lv ${lv}`);
+    this.needText.setText(lv >= MAX_LEVEL ? '最大レベル！' : `次のレベルまで ${Math.ceil(need - l.exp)}`);
+  }
+
+  startPour(key) {
+    if (unitLevel(this.save, key) >= MAX_LEVEL) return this.say('もう最大レベル！');
+    if (this.save.drops < 1) return this.say(`${DROP.name}がない。ストーリーで集めよう`);
+    this.pour = { key, t: 0, acc: 0 };
+  }
+
+  stopPour() {
+    if (!this.pour) return;
+    this.pour = null;
+    writeSave(this.save);
+    this.refreshAll();
+  }
+
+  update(time, delta) {
+    const P = this.pour;
+    if (!P) return;
+    const dt = delta / 1000;
+    P.t += dt;
+    const save = this.save;
+    const lv = unitLevel(save, P.key);
+    // 押しているあいだ、だんだん速く流れこむ（1レベルぶんを、はじめは約1.5秒、長押しで速く）
+    const need = expToNext(lv);
+    P.acc += need * dt * (0.7 + P.t * 0.9);
+    const n = Math.min(Math.floor(P.acc), save.drops);
+    if (n > 0) {
+      P.acc -= n;
+      save.drops -= n;
+      if (addExp(save, P.key, n)) {
+        sfx('orb', { rate: 1.3 });
+        this.say(`レベルアップ！ Lv${unitLevel(save, P.key)}`);
+        this.cameras.main.flash(150, 200, 240, 255);
+        this.refreshStats(P.key);
+        this.tweens.add({ targets: this.lvText, scale: 1.4, duration: 120, yoyo: true });
+      }
+    }
+    this.drawGauge(P.key);
+    this.coinText.setText(this.money());
+    if (save.drops < 1 || unitLevel(save, P.key) >= MAX_LEVEL) {
+      if (save.drops < 1) this.say(`${DROP.name}がなくなった`);
+      this.stopPour();
+    }
+  }
+
+  /** レベルが上がったとき、能力の数字だけ作り直す（ゲージの部品はそのまま） */
+  refreshStats(key) {
+    this.drawDetail();
+    this.drawGauge(key);
+  }
+
+  money() {
+    return `小判 ${this.save.coins}　${DROP.icon}${this.save.drops}`;
+  }
+
   // ---------- デッキの10枠 ----------
   drawDeck() {
     const R = this.deckRow;
@@ -251,7 +320,7 @@ export class DeckScene extends Phaser.Scene {
     }
     const units = deck.filter((k) => UNITS[k]).length;
     this.deckTitle.setText(`デッキ ${deck.length}/${DECK_SIZE}\n妖怪${units}・建物${deck.length - units}`);
-    this.coinText.setText(`小判 ${this.save.coins}`);
+    this.coinText.setText(this.money());
   }
 
   // ---------- タップとドラッグ ----------
@@ -295,6 +364,7 @@ export class DeckScene extends Phaser.Scene {
   }
 
   onUp(p) {
+    this.stopPour();
     const pr = this.press;
     if (pr?.key && !pr.mode) this.tap(pr.key, pr.from);
     else if (pr?.mode === 'drag') this.drop(p);
@@ -425,7 +495,7 @@ export class DeckScene extends Phaser.Scene {
   evolve(key) {
     const save = this.save;
     const u = UNITS[key];
-    if (unitLevel(save, key) < EVO_LEVEL) return this.say(`進化は Lv${EVO_LEVEL} から。ストーリーで経験値をためよう`);
+    if (unitLevel(save, key) < EVO_LEVEL) return this.say(`進化は Lv${EVO_LEVEL} から。「レベル強化」で上げよう`);
     const price = evoPrice(key);
     if (save.coins < price) return this.say(`小判が足りない（あと ${price - save.coins}）`);
     save.coins -= price;

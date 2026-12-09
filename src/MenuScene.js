@@ -164,7 +164,7 @@ export class MenuScene extends Phaser.Scene {
     const rx = px + 480;
     add(text(this, rx, py + 120, 'ごほうび', 18, WASHI));
     add(text(this, rx, py + 152, `小判 ${sd.reward}`, 22, KIN));
-    add(text(this, rx, py + 184, `経験値 ${sd.exp}\n（デッキの妖怪みんなに）`, 16, KIN));
+    add(text(this, rx, py + 184, `💧月のしずく ${sd.drops}\n（妖怪のレベル強化に使う）`, 16, '#9fe0ff'));
     if (sd.unlock && !this.save.owned.includes(sd.unlock)) {
       add(text(this, rx, py + 236, 'はじめてクリアで仲間に', 15, WASHI));
       const im = add(this.add.image(rx + 40, py + 300, sd.unlock));

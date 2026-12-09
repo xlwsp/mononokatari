@@ -34,7 +34,7 @@ export function loadSave() {
     const l = s.levels?.[k];
     levels[k] = { lv: Math.min(MAX_LEVEL, Math.max(1, l?.lv | 0 || 1)), exp: Math.max(0, l?.exp | 0) };
   }
-  return { coins: s.coins || 0, cleared: s.cleared || [], owned, evolved, deck, rank, skins, skin, levels };
+  return { coins: s.coins || 0, drops: Math.max(0, s.drops | 0), cleared: s.cleared || [], owned, evolved, deck, rank, skins, skin, levels };
 }
 
 export function writeSave(save) {
@@ -87,7 +87,7 @@ export function battleDeck(save) {
 const CODE_PREFIX = 'MONO1-';
 
 export function exportCode(save) {
-  const data = { c: save.coins, cl: save.cleared, o: save.owned, e: save.evolved, d: save.deck, r: save.rank, s: save.skins, sk: save.skin, l: save.levels };
+  const data = { c: save.coins, m: save.drops, cl: save.cleared, o: save.owned, e: save.evolved, d: save.deck, r: save.rank, s: save.skins, sk: save.skin, l: save.levels };
   return CODE_PREFIX + btoa(JSON.stringify(data));
 }
 
@@ -98,7 +98,7 @@ export function importCode(code) {
     if (!raw.startsWith(CODE_PREFIX)) return null;
     const d = JSON.parse(atob(raw.slice(CODE_PREFIX.length)));
     if (typeof d.c !== 'number' || !Array.isArray(d.cl) || !Array.isArray(d.o)) return null;
-    localStorage.setItem(KEY, JSON.stringify({ coins: d.c, cleared: d.cl, owned: d.o, evolved: d.e, deck: d.d, team: d.t, rank: d.r, skins: d.s, skin: d.sk, levels: d.l }));
+    localStorage.setItem(KEY, JSON.stringify({ coins: d.c, drops: d.m, cleared: d.cl, owned: d.o, evolved: d.e, deck: d.d, team: d.t, rank: d.r, skins: d.s, skin: d.sk, levels: d.l }));
     return loadSave();
   } catch {
     return null;
