@@ -936,7 +936,7 @@ export class BattleScene extends Phaser.Scene {
   drawHand(side) {
     if (side.name !== 'player' || !this.cardViews) return;
     if (!side.hand.length) {
-      // 次のカードを待っている間は、裏向きのカード
+      // 手札がないとき（ふつうは起きない）は、裏向きのカード
       for (const v of this.cardViews) {
         v.parts.forEach((p) => p.destroy());
         v.parts = [];
