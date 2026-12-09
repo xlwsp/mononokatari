@@ -1,6 +1,6 @@
 import { sfx } from './sfx.js';
 import { W, H, STAGES, stageBg } from './backgrounds.js';
-import { UNITS, ENEMIES, BATTLE_STAGES, RULES, BUILDINGS, BUILD_MAX, COMMON_CARDS, HAND_FROM_DECK, HAND_FROM_COMMON, cardInfo, SPIRIT, SPIRIT_MAX, AIR_BUILDS, GROUND_BUILDS } from './data.js';
+import { UNITS, ENEMIES, BATTLE_STAGES, RULES, BUILDINGS, COMMON_CARDS, HAND_FROM_DECK, HAND_FROM_COMMON, cardInfo, MONSTERS, AIR_BUILDS, maxLv } from './data.js';
 import { Unit, LANE_Y, canHit } from './Unit.js';
 import { loadSave, writeSave, addUnit, battleDeck } from './save.js';
 import { text, button, cardIcon, INK } from './ui.js';
@@ -10,13 +10,16 @@ import { sendPlayer } from './rankApi.js';
 // マップは画面2枚ぶんの横長（ドラッグ・ホイール・矢印キー・上の小さい地図でスクロール）
 // 左に自分の城（その後ろが建築エリア）、右に敵の城。間に旗が3本
 export const WORLD_W = W * 2;
-const PLAYER_CASTLE_X = 520;
-const ENEMY_CASTLE_X = WORLD_W - 520;
+const PLAYER_CASTLE_X = 600;
+const ENEMY_CASTLE_X = WORLD_W - 600;
 const FLAG_XS = [900, 1280, 1660];
-const BUILD_XS = [70, 170, 270, 370]; // 建築エリアの地上の建物（GROUND_BUILDS の順。敵は左右反対）
+// 建築エリアの地上の建物：建てた順に前の列（6つ）→ 後ろの列。敵は左右反対
+const SLOT_FRONT = 6;
+const slotPos = (i) => (i < SLOT_FRONT ? { x: 40 + 70 * i, y: LANE_Y + 4, s: 1 } : { x: 75 + 70 * (i - SLOT_FRONT), y: LANE_Y - 44, s: 0.8 });
 // 風船の防衛建築：占領エリアの先端から off だけ後ろに、高さ y で浮かぶ
 const AIR_SLOT = { kama: { off: 50, y: 340 }, ballista: { off: 170, y: 300 }, cannon: { off: 290, y: 262 } };
 const PANEL_Y = 616;
+const DIST_PX = 0.6; // 仕様書の距離 → 画面の px（data.js の DIST と同じ）
 const TUT_Y = 190; // チュートリアルの吹き出し
 const MM = { x: 340, y: 84, w: 600, h: 26 }; // 上の小さい地図
 /** 画面に固定する（スクロールしても動かない UI） */
@@ -25,7 +28,7 @@ const fix = (o) => {
   if (o.list) o.list.forEach(fix);
   return o;
 };
-const COLORS = { player: 0x4f7fd0, enemy: 0xc0584a };
+const COLORS = { player: 0x5cb85c, enemy: 0x9a6ad8 }; // 自陣は緑、敵陣は紫（旗も）
 const RANK_TINT = 0xc9a8ff;
 
 export class BattleScene extends Phaser.Scene {
@@ -70,7 +73,7 @@ export class BattleScene extends Phaser.Scene {
     this.nightBg = this.wideBg(stage, true).setAlpha(0);
     this.areaGfx = this.add.graphics().setDepth(2);
     this.cameras.main.setBounds(0, 0, WORLD_W, H);
-    if (!this.textures.exists('spirit')) this.makeSpiritTexture();
+    this.makeMonsterTextures();
 
     // 両陣営
     this.sides = {
@@ -168,7 +171,7 @@ export class BattleScene extends Phaser.Scene {
       name,
       dir: name === 'player' ? 1 : -1,
       units: [],
-      money: deck ? 400 : 0,
+      money: deck ? RULES.startYoryoku : 0,
       deck: deck ? [...deck] : null,
       hand: [],
       handAt: 0, // この時間になったら次の5枚が出る
@@ -177,7 +180,8 @@ export class BattleScene extends Phaser.Scene {
       hpBuff: 0,
       defs: {}, // 風船の防衛建築
       buildGfx: {},
-      spiritTimer: 3,
+      slots: [], // 建築エリアに建てた順
+      timers: {}, // 施設の生産タイマー
     };
     side.castle = this.makeCastle(side, castleX, hp);
     return side;
@@ -229,7 +233,7 @@ export class BattleScene extends Phaser.Scene {
 
   drawFlag(f) {
     const g = f.g;
-    const color = f.owner ? COLORS[f.owner] : 0xf4ecd8;
+    const color = f.owner ? COLORS[f.owner] : 0xffffff;
     const top = LANE_Y - 150;
     const w = Math.sin(f.wave) * 4;
     g.clear();
@@ -382,36 +386,85 @@ export class BattleScene extends Phaser.Scene {
     g.lineStyle(2, 0xffffff, 1).strokeRect(sx(cx), MM.y - 3, (W / WORLD_W) * MM.w, MM.h + 6);
   }
 
-  /** おばけ屋敷から出る霊の絵（紙の切り絵ふう） */
-  makeSpiritTexture() {
-    const g = this.add.graphics();
-    const shape = (pad, color) => {
-      g.fillStyle(color, 1);
-      g.fillCircle(62, 52, 40 + pad);
-      g.fillRect(22 - pad, 52, 80 + pad * 2, 40);
-      for (let i = 0; i < 4; i++) g.fillCircle(32 + i * 20, 92, 11 + pad);
-      g.fillCircle(104, 70, 12 + pad); // しっぽ（右うしろ）
+  /** 施設が作るモンスターの仮の絵（紙の切り絵ふう。友達の絵が来たら images に入れて差しかえる） */
+  makeMonsterTextures() {
+    if (this.textures.exists('car')) return;
+    const make = (key, w, h, draw) => {
+      const g = this.add.graphics();
+      draw(g);
+      g.generateTexture(key, w, h);
+      g.destroy();
     };
-    shape(6, 0xfffaf0);
-    shape(3, 0x6a4a7a);
-    shape(0, 0xf6eedc);
-    g.fillStyle(0x5a3a6a, 1).fillEllipse(44, 50, 12, 18).fillEllipse(68, 50, 12, 18);
-    g.fillStyle(0xe8a0c0, 0.8).fillCircle(36, 66, 5).fillCircle(78, 66, 5);
-    g.generateTexture('spirit', 124, 112);
-    g.destroy();
+    const PAPER = 0xfffaf0;
+    const LINE = 0x3a2416;
+    // 車（白く描いて、出すときに色をつける）。左向き
+    make('car', 130, 96, (g) => {
+      g.fillStyle(PAPER, 1).fillRoundedRect(4, 18, 122, 62, 18);
+      g.fillStyle(LINE, 1).fillRoundedRect(8, 22, 114, 54, 15);
+      g.fillStyle(0xf2f2f2, 1).fillRoundedRect(11, 25, 108, 48, 13);
+      g.fillStyle(0xdde8f0, 1).fillRoundedRect(26, 30, 30, 18, 5).fillRoundedRect(62, 30, 30, 18, 5);
+      g.fillStyle(LINE, 1).fillCircle(20, 46, 4).fillCircle(32, 46, 4); // 目（前＝左）
+      for (const x of [34, 96]) {
+        g.fillStyle(PAPER, 1).fillCircle(x, 80, 16);
+        g.fillStyle(0x2a2a2a, 1).fillCircle(x, 80, 13);
+        g.fillStyle(0xbbbbbb, 1).fillCircle(x, 80, 5);
+      }
+    });
+    // ハチ
+    make('bee', 110, 96, (g) => {
+      g.fillStyle(PAPER, 1).fillEllipse(70, 22, 44, 36).fillEllipse(56, 56, 92, 62);
+      g.fillStyle(0xdff4ff, 0.95).fillEllipse(70, 22, 36, 28);
+      g.fillStyle(0xf2c14e, 1).fillEllipse(56, 56, 84, 54);
+      g.fillStyle(LINE, 1).fillRect(50, 30, 10, 52).fillRect(72, 34, 10, 44);
+      g.fillStyle(LINE, 1).fillTriangle(98, 56, 110, 52, 98, 62); // 針（後ろ）
+      g.fillStyle(LINE, 1).fillCircle(26, 48, 5);
+      g.lineStyle(3, LINE, 1).lineBetween(20, 34, 12, 20).lineBetween(28, 32, 26, 16);
+    });
+    // ひよこ・変異ひよこ
+    const chick = (key, body, extra) =>
+      make(key, 100, 100, (g) => {
+        g.fillStyle(PAPER, 1).fillCircle(50, 58, 40);
+        g.fillStyle(body, 1).fillCircle(50, 58, 35);
+        g.fillStyle(0xf28c28, 1).fillTriangle(10, 54, 22, 48, 22, 60); // くちばし（左）
+        g.fillStyle(LINE, 1).fillCircle(32, 46, 5);
+        g.fillStyle(0xf28c28, 1).fillRect(40, 92, 6, 8).fillRect(58, 92, 6, 8);
+        extra?.(g);
+      });
+    chick('chick', 0xffe27a);
+    chick('chick_big', 0xf2a03a, (g) => {
+      g.fillStyle(0xd9412b, 1).fillTriangle(40, 22, 50, 6, 58, 24).fillTriangle(54, 22, 66, 8, 70, 26); // とさか
+      g.lineStyle(3, LINE, 1).lineBetween(26, 38, 38, 42); // こわい眉
+    });
+    // ヒトダマ（青い火）
+    make('hitodama', 100, 110, (g) => {
+      g.fillStyle(PAPER, 1).fillCircle(50, 72, 36).fillTriangle(16, 70, 60, 2, 84, 70);
+      g.fillStyle(0x7ac8ff, 1).fillCircle(50, 72, 31).fillTriangle(22, 70, 60, 10, 78, 70);
+      g.fillStyle(0xd8f0ff, 1).fillCircle(50, 78, 16);
+      g.fillStyle(LINE, 1).fillCircle(40, 72, 4).fillCircle(58, 72, 4);
+    });
   }
 
   // ---------- 建築 ----------
+  /** 地上の建物の場所（建てた順に並ぶ） */
+  groundSlot(side, key) {
+    if (!side.slots.includes(key)) side.slots.push(key);
+    const p = slotPos(side.slots.indexOf(key));
+    return { ...p, x: side.name === 'player' ? p.x : WORLD_W - p.x };
+  }
+
   groundX(side, key) {
-    const x = BUILD_XS[GROUND_BUILDS.indexOf(key)];
-    return side.name === 'player' ? x : WORLD_W - x;
+    return this.groundSlot(side, key).x;
   }
 
   drawBuildArea(side) {
     const g = this.add.graphics().setDepth(3);
     g.lineStyle(3, 0xffffff, 0.5);
-    for (const k of GROUND_BUILDS) g.strokeRoundedRect(this.groundX(side, k) - 44, LANE_Y - 70, 88, 74, 10);
-    const cx = side.name === 'player' ? 220 : WORLD_W - 220;
+    for (let i = 0; i < SLOT_FRONT; i++) {
+      const x = side.name === 'player' ? slotPos(i).x : WORLD_W - slotPos(i).x;
+      g.strokeRoundedRect(x - 34, LANE_Y - 60, 68, 64, 10);
+    }
+    side.areaDrawn = true;
+    const cx = side.name === 'player' ? 230 : WORLD_W - 230;
     text(this, cx, LANE_Y - 190, '建築エリア', 16, '#ffffff', { stroke: INK, strokeThickness: 4 }).setOrigin(0.5).setDepth(3);
   }
 
@@ -428,31 +481,34 @@ export class BattleScene extends Phaser.Scene {
     } else {
       side.buildGfx[key]?.destroy();
       side.buildGfx[key] = this.drawBuilding(side, key, lv);
-      if (key === 'obake') side.spiritTimer = Math.min(side.spiritTimer, 2);
+      // 施設を建てたら、最初の1体はすぐ（3秒後）に出てくる
+      for (const sp of BUILDINGS[key].spawn ?? []) side.timers[sp.mon] = Math.min(side.timers[sp.mon] ?? 3, 3);
     }
   }
 
   /** 地上の建物（城の後ろ）。絵があれば絵、無ければ紙の小屋を描く */
   drawBuilding(side, key, lv) {
-    const c = this.add.container(this.groundX(side, key), LANE_Y + 4).setDepth(6);
+    const pos = this.groundSlot(side, key);
+    const c = this.add.container(pos.x, pos.y).setDepth(pos.s < 1 ? 4 : 6);
     let h;
     if (this.textures.exists(key)) {
       const img = this.add.image(0, 0, key).setOrigin(0.5, 1);
-      img.setScale((74 + lv * 8) / img.height).setFlipX(side.name === 'enemy');
+      img.setScale(((56 + lv * 5) * pos.s) / img.height).setFlipX(side.name === 'enemy');
       if (side.name === 'enemy') img.setTint(0xe6d8ff);
       c.add(img);
       h = img.displayHeight;
     } else {
       const g = this.add.graphics();
-      const color = { dojo: 0xd8b088, shrine: 0xe6a0a0 }[key] ?? 0xcccccc;
-      h = 42 + lv * 6;
-      g.fillStyle(0x000000, 0.2).fillEllipse(4, -2, 70, 12);
-      g.fillStyle(0xfffaf0, 1).fillRoundedRect(-30, -h - 8, 60, h + 6, 6);
-      g.fillStyle(color, 1).fillRoundedRect(-26, -h - 4, 52, h, 5);
-      g.fillStyle(0x7a4a2a, 1).fillTriangle(-34, -h - 2, 0, -h - 28, 34, -h - 2);
-      g.lineStyle(3, 0xfffaf0, 1).strokeTriangle(-34, -h - 2, 0, -h - 28, 34, -h - 2);
-      c.add([g, text(this, 0, -h / 2 - 6, BUILDINGS[key].icon, 24).setOrigin(0.5)]);
-      h += 28;
+      const color = { dojo: 0xd8b088, shrine: 0xe6a0a0, toy: 0x9ad0e8, hive: 0xf2d06a, egg: 0xf4ecd8, radio: 0xe89a7a, giant: 0xb0a0d8, lamp: 0x5a6aa8 }[key] ?? 0xcccccc;
+      h = 30 + lv * 4;
+      g.fillStyle(0x000000, 0.2).fillEllipse(4, -2, 64, 10);
+      g.fillStyle(0xfffaf0, 1).fillRoundedRect(-28, -h - 8, 56, h + 6, 6);
+      g.fillStyle(color, 1).fillRoundedRect(-24, -h - 4, 48, h, 5);
+      g.fillStyle(0x7a4a2a, 1).fillTriangle(-32, -h - 2, 0, -h - 24, 32, -h - 2);
+      g.lineStyle(3, 0xfffaf0, 1).strokeTriangle(-32, -h - 2, 0, -h - 24, 32, -h - 2);
+      c.add([g, text(this, 0, -h / 2 - 6, BUILDINGS[key].icon, 22).setOrigin(0.5)]);
+      if (pos.s < 1) c.setScale(pos.s);
+      h += 24;
     }
     c.add(text(this, 0, -h - 12, `Lv${lv}`, 15, '#ffffff', { stroke: INK, strokeThickness: 4 }).setOrigin(0.5));
     c.setScale(1, 0.01);
@@ -676,25 +732,67 @@ export class BattleScene extends Phaser.Scene {
     b.fireUntil = this.elapsed + st.time;
   }
 
-  /** おばけ屋敷：霊がひとりでに出てくる */
-  updateSpirits(side, dt) {
-    const lv = side.lv.obake;
-    if (!lv) return;
-    side.spiritTimer -= dt;
-    if (side.spiritTimer > 0) return;
-    const st = BUILDINGS.obake.lv[lv - 1];
-    side.spiritTimer = st.every;
-    if (side.units.filter((u) => u.key === 'spirit').length >= SPIRIT_MAX) return;
-    const x = this.groundX(side, 'obake');
-    const u = new Unit(this, 'spirit', { ...SPIRIT, size: 70 }, side.name, x, {
+  /** 施設の自動生産：おもちゃ工場（車）・ハチの巣（ハチ）・たまご牧場（ひよこ）・おばけ屋敷（提灯・ヒトダマ） */
+  updateSpawners(side, dt) {
+    for (const [key, b] of Object.entries(BUILDINGS)) {
+      const lv = side.lv[key];
+      if (!lv || !b.spawn) continue;
+      const st = b.lv[lv - 1];
+      for (const sp of b.spawn) {
+        side.timers[sp.mon] = (side.timers[sp.mon] ?? 3) - dt;
+        if (side.timers[sp.mon] > 0) continue;
+        side.timers[sp.mon] = sp.every[lv - 1];
+        let mon = sp.mon;
+        if (st.mutate && Math.random() < st.mutate) mon = 'chick_big'; // たまに変異したひよこ
+        this.spawnMonster(side, key, mon, st.perf);
+      }
+    }
+  }
+
+  spawnMonster(side, building, mon, perf) {
+    const def = MONSTERS[mon];
+    const group = def.capGroup ?? mon;
+    if (side.units.filter((u) => u.alive && (u.def.capGroup ?? u.key) === group).length >= def.cap) return;
+    const colors = [0xff6b6b, 0x6bb8ff, 0x7ad07a, 0xffd36a, 0xc08aff, 0xff9a4a];
+    const tint = side.name === 'enemy' ? (mon === 'car' ? 0x9890a8 : 0xc8c0d4) : mon === 'car' ? Phaser.Utils.Array.GetRandom(colors) : null; // 敵は灰色っぽく
+    const pos = this.groundSlot(side, building);
+    const u = new Unit(this, mon, def, side.name, pos.x, {
       flip: side.name === 'player',
-      tint: side.name === 'enemy' ? RANK_TINT : null,
-      boost: st.power - 1,
+      tint,
+      boost: perf - 1,
       hpMul: 1 + side.hpBuff,
+      giant: this.rollGiant(side),
     });
     side.units.push(u);
-    this.burst(x, LANE_Y - 60, 'heal', 2);
+    this.burst(pos.x, LANE_Y - 40, 'heal', 1.5);
   }
+
+  /** 巨大化マシン：呼んだ霊（施設が作るモンスターも）が、たまに巨大化 */
+  rollGiant(side) {
+    const lv = side.lv.giant;
+    if (!lv) return null;
+    const st = BUILDINGS.giant.lv[lv - 1];
+    return Math.random() < st.chance ? st : null;
+  }
+
+  /** ヒトダマのおそい火の玉 */
+  fireball(from, to, speed, onHit) {
+    const sx = from.x + from.dir * 20;
+    const sy = from.y - 40;
+    const ty = (to.y ?? LANE_Y) - 40;
+    const dist = Math.hypot(to.x - sx, ty - sy);
+    const b = this.add.circle(sx, sy, 10, 0x7ac8ff).setStrokeStyle(4, 0xd8f0ff).setDepth(150);
+    this.tweens.add({ targets: b, scale: 1.25, duration: 200, yoyo: true, repeat: -1 });
+    this.tweens.add({
+      targets: b, x: to.x, y: ty, duration: (dist / (speed * DIST_PX)) * 1000,
+      onComplete: () => {
+        b.destroy();
+        if (!this.over) onHit();
+      },
+    });
+  }
+
+
 
   // ---------- カード ----------
   /** 今そのカードがどうなっているか（建築済みなら強化カード） */
@@ -716,7 +814,7 @@ export class BattleScene extends Phaser.Scene {
 
   /** 手札を引く：デッキから3枚＋デッキ外の共通カードから2枚 */
   newHand(side) {
-    const pool = side.deck.filter((k) => !(BUILDINGS[k] && side.lv[k] >= BUILD_MAX));
+    const pool = side.deck.filter((k) => !(BUILDINGS[k] && side.lv[k] >= maxLv(k)));
     const pick = (arr, n) => Phaser.Utils.Array.Shuffle([...arr]).slice(0, n);
     side.hand = [...pick(pool, HAND_FROM_DECK).map((k) => ({ key: k, deck: true })), ...pick(Object.keys(COMMON_CARDS), HAND_FROM_COMMON).map((k) => ({ key: k, deck: false }))];
     if (side.name === 'player' && this.tut?.force) {
@@ -788,8 +886,10 @@ export class BattleScene extends Phaser.Scene {
       tint: isPlayer ? null : RANK_TINT,
       boost: side.lv.dojo ? BUILDINGS.dojo.lv[side.lv.dojo - 1].boost : 0,
       hpMul: 1 + side.hpBuff,
+      giant: this.rollGiant(side),
     });
     side.units.push(u);
+    if (u.giant) this.popAt(u.x, u.y - 120, '巨大化！', '#ffd36a');
     if (isPlayer) this.summoned++;
   }
 
@@ -839,8 +939,9 @@ export class BattleScene extends Phaser.Scene {
     fix(panel);
 
     // 妖力
-    this.moneyText = text(this, 92, PANEL_Y + 34, '', 34, '#ffe08a', { stroke: INK, strokeThickness: 6, fontStyle: 'bold' }).setOrigin(0.5).setDepth(D);
-    this.rateText = text(this, 92, PANEL_Y + 74, '', 16, '#ffffff', { stroke: INK, strokeThickness: 4 }).setOrigin(0.5).setDepth(D);
+    this.moneyText = text(this, 92, PANEL_Y + 30, '', 30, '#ffe08a', { stroke: INK, strokeThickness: 6, fontStyle: 'bold' }).setOrigin(0.5).setDepth(D);
+    this.rateText = text(this, 92, PANEL_Y + 82, '', 15, '#ffffff', { stroke: INK, strokeThickness: 4 }).setOrigin(0.5).setDepth(D);
+    this.moneyBar = this.add.graphics().setDepth(D); // 次の1がたまるまでのゲージ
 
     // 手札5枚
     this.cardViews = [0, 1, 2, 3, 4].map((i) => this.makeCardView(i, 278 + i * 166 + (i >= HAND_FROM_DECK ? 14 : 0), PANEL_Y + 52));
@@ -862,7 +963,7 @@ export class BattleScene extends Phaser.Scene {
     this.mmGfx = this.add.graphics().setDepth(D);
     this.myHpText = text(this, MM.x - 16, MM.y + MM.h / 2, '', 20, '#ffffff', { stroke: INK, strokeThickness: 5 }).setOrigin(1, 0.5).setDepth(D);
     this.foeHpText = text(this, MM.x + MM.w + 16, MM.y + MM.h / 2, '', 20, '#ffffff', { stroke: INK, strokeThickness: 5 }).setOrigin(0, 0.5).setDepth(D);
-    for (const o of [this.moneyText, this.rateText, this.rerollBtn, this.dayText, this.timeText, this.speedBtn, quit, this.buffText, this.waitText, this.mmGfx, this.myHpText, this.foeHpText, ...labels]) fix(o);
+    for (const o of [this.moneyText, this.rateText, this.moneyBar, this.rerollBtn, this.dayText, this.timeText, this.speedBtn, quit, this.buffText, this.waitText, this.mmGfx, this.myHpText, this.foeHpText, ...labels]) fix(o);
     for (const v of this.cardViews) fix(v.c);
   }
 
@@ -907,7 +1008,7 @@ export class BattleScene extends Phaser.Scene {
       const v = this.cardViews[i];
       v.parts.forEach((p) => p.destroy());
       const card = this.cardState(side, h.key);
-      const fill = { unit: 0xfff4dc, build: 0xe2f0d6, up: 0xffe6b0, common: 0xe8dcf4 }[card.kind];
+      const fill = { unit: 0xd8e8ff, build: 0xd8f0cc, up: 0xc4e8b4, common: 0xe6d8f6 }[card.kind]; // 召喚=青・建築=緑・特殊=紫
       const { w, h: hh } = v;
       v.bg.clear();
       v.bg.fillStyle(0xfffaf0, 1).fillRoundedRect(-w / 2 - 4, -hh / 2 - 4, w + 8, hh + 8, 14);
@@ -989,7 +1090,10 @@ export class BattleScene extends Phaser.Scene {
   // ---------- 妖力のドロップ ----------
   onUnitDied(u, from) {
     from?.onKill?.(u);
-    const value = Math.round((u.def.reward ?? u.def.cost * RULES.dropRate) * (from?.abil?.dropMul ?? 1)); // 妖力収奪
+    if (u.kamikaze) return; // 自爆した提灯は落とさない
+    // 落とす妖力：期待値（モンスターは確率、百鬼夜行は reward/100、妖怪はコストの35%）。端数は確率で 1
+    const expect = (u.def.dropChance ?? (u.def.reward != null ? u.def.reward / 100 : u.def.cost * RULES.dropRate)) * (from?.abil?.dropMul ?? 1); // 妖力収奪
+    const value = Math.floor(expect) + (Math.random() < expect % 1 ? 1 : 0);
     if (!value) return;
     const getter = this.other(this.sides[u.side]);
     if (getter.name === 'enemy') {
@@ -1049,9 +1153,9 @@ export class BattleScene extends Phaser.Scene {
     // 妖力（妖力ポンプで速く・多くためられる）。手札は使ってから少し待つと次の5枚
     for (const side of [player, enemy]) {
       if (!side.deck) continue;
-      const pump = side.lv.spring ? BUILDINGS.spring.lv[side.lv.spring - 1] : { rate: 0, max: 0 };
-      side.rate = RULES.yoryokuRate + pump.rate;
-      side.maxMoney = RULES.yoryokuMax + pump.max;
+      const pump = side.lv.spring ? BUILDINGS.spring.lv[side.lv.spring - 1] : { rate: 0, max: RULES.yoryokuMax };
+      side.rate = RULES.yoryokuRate * (1 + pump.rate) * (this.night ? RULES.nightYoryoku : 1); // 夜は速くたまる
+      side.maxMoney = pump.max;
       side.money = Math.min(side.maxMoney, side.money + side.rate * dt);
       if (!side.hand.length && this.elapsed >= side.handAt) this.newHand(side);
     }
@@ -1068,6 +1172,7 @@ export class BattleScene extends Phaser.Scene {
 
     // 敵の出現・CPUの判断
     if (!this.rank) this.spawnEnemies();
+    if (!this.rank) this.enemyBuilds();
     for (const side of [player, enemy]) if (side.ai) this.aiThink(side, dt);
     if (this.tut) this.updateTutorial(dt);
 
@@ -1080,7 +1185,8 @@ export class BattleScene extends Phaser.Scene {
     }
 
     // 妖怪の動き
-    for (const side of [player, enemy]) this.updateSpirits(side, dt);
+    for (const side of [player, enemy]) this.updateSpawners(side, dt);
+    this.updateLamp();
     for (const side of [player, enemy]) {
       const foe = this.other(side);
       const opp = this.targetsOf(foe);
@@ -1115,9 +1221,34 @@ export class BattleScene extends Phaser.Scene {
     if (story) {
       if (this.night) (atk *= RULES.nightEnemy), (speed *= 1.1); // 夜の百鬼夜行は強い
     }
-    if (this.inOwnArea(u)) speed *= RULES.areaSpeed;
+    let haste = 1;
+    const own = this.inOwnArea(u);
+    if (own) speed *= RULES.areaSpeed;
     if (side.rushUntil > this.elapsed) speed *= 1.5;
-    return { atk, speed };
+    if (own && side.lv.radio) atk *= 1 + BUILDINGS.radio.lv[side.lv.radio - 1].atk; // 元気ラジオ
+    if (this.night && side.lv.lamp) {
+      // 満月ランプ（夜だけ）
+      const st = BUILDINGS.lamp.lv[side.lv.lamp - 1];
+      atk *= 1 + st.atk;
+      speed *= 1 + st.speed;
+      haste = 1 + st.haste;
+    }
+    return { atk, speed, haste };
+  }
+
+  /** 満月ランプの体力アップ：夜の間だけ、最大体力を上げる（朝になったら元にもどす） */
+  updateLamp() {
+    for (const side of Object.values(this.sides)) {
+      const want = this.night && side.lv.lamp ? BUILDINGS.lamp.lv[side.lv.lamp - 1].hp : 0;
+      for (const u of side.units) {
+        const have = u.lampHp ?? 0;
+        if (have === want || !u.alive) continue;
+        const r = (1 + want) / (1 + have);
+        u.maxHp *= r;
+        u.hp *= r;
+        u.lampHp = want;
+      }
+    }
   }
 
   spawnEnemies() {
@@ -1137,6 +1268,21 @@ export class BattleScene extends Phaser.Scene {
       this.banner(`${ENEMIES[sd.boss].name} 出現！`, '敵の城から強い妖怪が出てきた');
       this.cameras.main.shake(400, 0.008);
     }
+  }
+
+  /** 百鬼夜行も施設を建てる（BATTLE_STAGES の builds） */
+  enemyBuilds() {
+    const list = this.stageDef.builds ?? [];
+    this.buildIdx ??= 0;
+    const next = list[this.buildIdx];
+    if (!next || this.elapsed < next.at) return;
+    this.buildIdx++;
+    const enemy = this.sides.enemy;
+    if (enemy.lv[next.key] >= maxLv(next.key)) return;
+    if (!enemy.areaDrawn) this.drawBuildArea(enemy);
+    const up = enemy.lv[next.key] > 0;
+    this.build(enemy, next.key);
+    this.popText(`百鬼夜行が ${BUILDINGS[next.key].name}を${up ? '強化した' : '建てた'}！`, '#e0b0ff');
   }
 
   spawnEnemy(key) {
@@ -1165,18 +1311,24 @@ export class BattleScene extends Phaser.Scene {
       let s = 1;
       if (c.kind === 'unit') {
         const d = UNITS[h.key];
-        s = 1 + d.cost / 700;
+        s = 1 + d.cost / 7;
         if (enemyAir && (d.air || d.reach !== 'melee')) s += 0.5 * ai.skill;
         if (danger) s += 0.5;
       } else if (c.kind === 'build' || c.kind === 'up') {
         const early = this.elapsed < 70 ? 0.8 : 0;
         const up = c.kind === 'up';
         s = {
-          spring: up ? 0.8 + early / 2 : 1.6 + early,
+          spring: this.elapsed < 60 ? 0.2 : up ? 0.6 : 1.0, // 妖力ポンプは元が取れるまで長いので、序盤は建てない
           ballista: up ? 1.1 : 1.8 + (enemyAir ? 0.5 : 0),
           cannon: up ? 1.0 : 1.6 + (enemyGround >= 3 ? 0.5 : 0),
           kama: up ? 1.0 : 1.6 + (danger ? 0.4 : 0),
           obake: up ? 1.0 : 1.5 + early / 2,
+          toy: up ? 1.0 : 1.6 + early / 2,
+          hive: up ? 1.0 : 1.5 + (enemyAir ? 0.3 : 0),
+          egg: up ? 1.0 : 1.6 + early / 2,
+          radio: up ? 0.9 : 1.3,
+          giant: up ? 0.8 : 1.2,
+          lamp: up ? 0.9 : 1.2 + (dusk ? 0.5 : 0),
           dojo: up ? 0.9 : 1.2,
           shrine: up ? 0.8 : 1.0,
         }[h.key];
@@ -1210,8 +1362,13 @@ export class BattleScene extends Phaser.Scene {
 
   refreshUI() {
     const p = this.sides.player;
-    this.moneyText.setText(`妖力 ${Math.floor(p.money)}`);
-    this.rateText.setText(`+${p.rate ?? RULES.yoryokuRate}/秒　最大${p.maxMoney ?? RULES.yoryokuMax}`);
+    const max = p.maxMoney ?? RULES.yoryokuMax;
+    this.moneyText.setText(`妖力 ${Math.floor(p.money)}/${max}`);
+    this.rateText.setText(`1たまるまで ${(1 / (p.rate ?? RULES.yoryokuRate)).toFixed(1)}秒${this.night ? '🌙' : ''}`);
+    const g = this.moneyBar;
+    g.clear();
+    g.fillStyle(0x3a2416, 1).fillRoundedRect(20, PANEL_Y + 58, 144, 12, 5);
+    g.fillStyle(0x7ad6ff, 1).fillRoundedRect(22, PANEL_Y + 60, p.money >= max ? 140 : 140 * (p.money % 1), 8, 4);
     this.waitText.setText(p.hand.length ? '' : `つぎのカード… ${Math.max(0, p.handAt - this.elapsed).toFixed(1)}`);
     const { player: me, enemy: foe } = this.sides;
     this.myHpText.setText(`🏯 ${Math.ceil(me.castle.hp)}`);

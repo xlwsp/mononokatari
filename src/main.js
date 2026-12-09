@@ -5,6 +5,13 @@ import { BattleScene } from './BattleScene.js';
 import { PreviewScene } from './PreviewScene.js';
 import { RankScene } from './RankScene.js';
 
+// 字（Zen Maru Gothic）が読みこまれてから始める（3秒待ってもだめなら、そのまま始める）
+const fontReady = Promise.race([
+  Promise.all(['500 24px "Zen Maru Gothic"', '700 24px "Zen Maru Gothic"'].map((f) => document.fonts?.load(f, 'モノノカタリ妖力'))),
+  new Promise((r) => setTimeout(r, 3000)),
+]).catch(() => {});
+await fontReady;
+
 window.game = new Phaser.Game({
   type: Phaser.AUTO,
   width: W,

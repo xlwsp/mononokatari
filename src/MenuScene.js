@@ -34,8 +34,8 @@ export class MenuScene extends Phaser.Scene {
     this.deckTitle = text(this, 24, 205, '', 24, INK);
     this.evoMode = false;
     const keys = [...BASE_UNITS, ...Object.keys(BUILDINGS)];
-    this.cells = keys.map((key, i) => this.makeCell(key, cardInfo(key), 66 + (i % 10) * 127, 312 + Math.floor(i / 10) * 160));
-    this.toast = text(this, W / 2, 628, '', 24, '#ffffff', { stroke: INK, strokeThickness: 6 }).setOrigin(0.5);
+    this.cells = keys.map((key, i) => this.makeCell(key, cardInfo(key), 66 + (i % 10) * 127, 288 + Math.floor(i / 10) * 120));
+    this.toast = text(this, W / 2, 622, '', 24, '#ffffff', { stroke: INK, strokeThickness: 6 }).setOrigin(0.5);
     this.refresh();
 
     button(this, W - 110, 690, 190, 46, '背景を見る', () => this.scene.start('preview'), { size: 18 });
@@ -197,14 +197,14 @@ export class MenuScene extends Phaser.Scene {
   makeCell(key, def, x, y) {
     const c = this.add.container(x, y);
     const w = 120;
-    const h = 150;
+    const h = 112;
     const bg = this.add.graphics();
-    const icon = cardIcon(this, key, 0, -22, 70, def);
+    const icon = cardIcon(this, key, 0, -24, 52, def);
     const u = UNITS[key];
     const time = !u ? '' : u.air ? '空' : '';
-    const name = text(this, 0, 32, '', 16, INK, { fontStyle: 'bold' }).setOrigin(0.5);
-    const info = text(this, 0, 56, '', 12, '#6a4a36', { align: 'center', wordWrap: { width: 114, useAdvancedWrap: true } }).setOrigin(0.5);
-    const order = text(this, -w / 2 + 12, -h / 2 + 6, '', 26, '#d9412b', { fontStyle: 'bold' });
+    const name = text(this, 0, 14, '', 14, INK, { fontStyle: 'bold' }).setOrigin(0.5);
+    const info = text(this, 0, 38, '', 11, '#6a4a36', { align: 'center', wordWrap: { width: 114, useAdvancedWrap: true } }).setOrigin(0.5);
+    const order = text(this, -w / 2 + 10, -h / 2 + 4, '', 20, '#d9412b', { fontStyle: 'bold' });
     c.add([bg, icon, name, info, order]);
     c.setSize(w, h).setInteractive({ useHandCursor: true });
     c.on('pointerdown', () => this.tap(key));
@@ -255,7 +255,8 @@ export class MenuScene extends Phaser.Scene {
       const { bg, w, h } = cell;
       bg.clear();
       bg.fillStyle(n >= 0 ? 0xd9412b : INK_HEX, 1).fillRoundedRect(-w / 2 - 4, -h / 2 - 4, w + 8, h + 8, 16);
-      bg.fillStyle(n >= 0 ? 0xfff0c8 : owned ? 0xfffaf0 : 0xb8ada0, 1).fillRoundedRect(-w / 2, -h / 2, w, h, 14);
+      // 召喚カード=青・建築カード=緑
+      bg.fillStyle(!owned ? 0xb8ada0 : cell.building ? (n >= 0 ? 0xc8ebb8 : 0xe6f4dc) : n >= 0 ? 0xc8dcff : 0xe6eeff, 1).fillRoundedRect(-w / 2, -h / 2, w, h, 14);
       cell.order.setText(n >= 0 ? `${n + 1}` : '');
       if (owned) {
         // 進化していたら進化後の姿で出す
@@ -263,7 +264,7 @@ export class MenuScene extends Phaser.Scene {
         const show = evolved ? UNITS[cell.key].evo : cell.key;
         if (!cell.building && cell.icon.texture.key !== show) {
           cell.icon.setTexture(show);
-          cell.icon.setScale(Math.min(70 / cell.icon.height, (70 * 1.3) / cell.icon.width));
+          cell.icon.setScale(Math.min(52 / cell.icon.height, (52 * 1.3) / cell.icon.width));
         }
         cell.icon.clearTint?.();
         cell.icon.setAlpha(1);

@@ -25,7 +25,7 @@ PORT = int(sys.argv[1]) if len(sys.argv) > 1 else int(os.environ.get('PORT', 876
 UNIT_KEYS = {'kohaku', 'siranui', 'hakua', 'hakuouga', 'komori', 'morigarudo', 'kodama', 'nekomata', 'gekomaru', 'gamaberuga',
              'sinonome', 'kagurajika', 'kuroro', 'yatagarasu', 'tomosibi', 'magaribi', 'rangyo', 'ryuuran', 'maimai', 'mokuryuu',
              'suzune', 'suzurion', 'nejimaru', 'tukumogami', 'uroko', 'kouryuu'}
-BUILDING_KEYS = {'ballista', 'cannon', 'kama', 'spring', 'obake', 'dojo', 'shrine'}
+BUILDING_KEYS = {'ballista', 'cannon', 'kama', 'spring', 'toy', 'hive', 'egg', 'obake', 'radio', 'giant', 'lamp', 'dojo', 'shrine'}
 ID_RE = re.compile(r'^[a-z0-9]{6,24}$')
 SEASON_RE = re.compile(r'^\d{4}-\d{2}$')
 MAX_PLAYERS = 20000

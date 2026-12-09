@@ -1,5 +1,5 @@
 import { sfx } from './sfx.js';
-export const FONT = 'Hiragino Maru Gothic ProN, Hiragino Sans, Noto Sans JP, sans-serif';
+export const FONT = '"Zen Maru Gothic", Hiragino Maru Gothic ProN, Hiragino Sans, Noto Sans JP, sans-serif';
 export const INK = '#3a2416';
 
 export function text(scene, x, y, str, size = 24, color = INK, extra = {}) {

@@ -53,7 +53,7 @@ export class BootScene extends Phaser.Scene {
   create() {
     // 確認用：?battle=0 でステージ1にすぐ入る（&auto=1 で自動でカードを使う、&deck=a,b でデッキ指定）
     const q = new URLSearchParams(location.search);
-    if (q.has('battle')) this.scene.start('battle', { stage: Number(q.get('battle')) || 0, deck: (q.get('deck') || 'kodama,suzune,hakua,ballista,cannon,kama,spring,obake,dojo,shrine').split(','), auto: q.get('auto') === '1', power: Number(q.get('power')) || 0 });
+    if (q.has('battle')) this.scene.start('battle', { stage: Number(q.get('battle')) || 0, deck: (q.get('deck') || 'kodama,suzune,hakua,ballista,spring,toy,hive,egg,obake,giant').split(','), auto: q.get('auto') === '1', power: Number(q.get('power')) || 0 });
     else this.scene.start('title');
   }
 }

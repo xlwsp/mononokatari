@@ -18,6 +18,7 @@ export class Unit {
    * @param opts.tint 色（ランク戦の相手は紫っぽく）
    * @param opts.boost 修行場などで強くなる割合（0.1 = +10%）
    * @param opts.hpMul 体力の倍率（HP強化カード）
+   * @param opts.giant 巨大化マシン { hp, atk, size }（倍率）
    */
   constructor(scene, key, def, side, x, opts = {}) {
     this.scene = scene;
@@ -35,7 +36,10 @@ export class Unit {
     this.reach = def.reach ?? (def.range >= 100 ? 'mid' : 'melee');
     this.dist = (v) => v * (spec ? DIST : 1);
     this.power = 1 + (opts.boost ?? 0);
-    this.maxHp = def.hp * this.power * (opts.hpMul ?? 1);
+    const g = opts.giant;
+    this.giant = !!g;
+    if (g) this.power *= g.atk; // 攻撃（自爆・怨炎なども）が g.atk 倍、体力は g.hp 倍
+    this.maxHp = def.hp * this.power * (opts.hpMul ?? 1) * (g ? g.hp / g.atk : 1);
     this.hp = this.maxHp;
     this.shield = 0;
     this.x = x;
@@ -55,8 +59,8 @@ export class Unit {
     this.t = Math.random() * 10;
 
     if (this.air) this.shadow = scene.add.ellipse(x, LANE_Y + 4, 52, 12, 0x000000, 0.22).setDepth(9);
-    this.sprite = scene.add.image(x, this.y, key).setOrigin(0.5, 1).setDepth((this.air ? 60 : 10) + this.y / 10);
-    const size = (def.size ?? 95) * UNIT_SIZE;
+    this.sprite = scene.add.image(x, this.y, def.tex ?? key).setOrigin(0.5, 1).setDepth((this.air ? 60 : 10) + this.y / 10);
+    const size = (def.size ?? 95) * UNIT_SIZE * (g?.size ?? 1);
     this.baseScale = size / this.sprite.height;
     this.sprite.setScale(this.baseScale).setFlipX(!!opts.flip);
     this.baseTint = opts.tint ?? def.tint ?? null;
@@ -130,7 +134,7 @@ export class Unit {
         this.cool = Math.min(this.cool, 0.35);
       }
       const rateDown = this.fx.poison?.until > this.now ? this.fx.poison.rateDown ?? 0 : 0;
-      this.cool -= dt * (1 - rateDown);
+      this.cool -= dt * (1 - rateDown) * (mult.haste ?? 1);
       if (this.cool <= 0) {
         this.cool = this.def.rate;
         this.attack(inRange, baseInRange ? enemyBase : null, opponents, mult);
@@ -150,6 +154,7 @@ export class Unit {
 
   /** 絵の位置。紙の人形なので、足は動かさずに体ごとぴょこぴょこ傾ける */
   place() {
+    if (this.dead) return;
     const s = this.sprite;
     if (this.air) {
       s.y = this.y + Math.sin(this.t * 3) * 8;
@@ -172,6 +177,19 @@ export class Unit {
     const a = this.abil;
     const sorted = [...units].sort((p, q) => this.distTo(p) - this.distTo(q));
     const primary = sorted[0] ?? base;
+    if (a.kamikaze) {
+      // 提灯：敵に触れたら自爆（体力を全部つかう）
+      this.kamikaze = true;
+      this.hp = 0;
+      this.die(null);
+      return;
+    }
+    if (a.slowShot) {
+      // ヒトダマ：おそい火の玉。当たるまでダメージは入らない
+      const dmg = this.def.atk * this.power * mult.atk;
+      scene.fireball(this, primary, a.slowShot, () => primary.alive !== false && !primary.dead && this.hit(primary, dmg, true));
+      return;
+    }
     const maxGrown = a.grow?.radius && this.growth >= a.grow.max;
     const radius = maxGrown ? this.dist(a.grow.radius) : this.radius;
     const areaAround = (cx, r) => {
@@ -335,7 +353,12 @@ export class Unit {
     // 自爆：まわりの敵に大ダメージ
     if (a.selfDestruct) {
       const r = this.dist(a.selfDestruct.r);
-      for (const o of this.scene.foesOf(this)) if (o.alive && Math.abs(o.x - this.x) <= r + o.halfW) o.takeDamage(a.selfDestruct.dmg * this.power, this, { sure: true });
+      for (const o of this.scene.foesOf(this)) {
+        if (a.selfDestruct.ground && o.air) continue; // 提灯の爆発は地上だけ
+        if (o.alive && Math.abs(o.x - this.x) <= r + o.halfW) o.takeDamage(a.selfDestruct.dmg * this.power, this, { sure: true });
+      }
+      const foeCastle = this.scene.other?.(this.scene.sides[this.side])?.castle;
+      if (a.kamikaze && foeCastle && Math.abs(foeCastle.x - this.x) <= r + foeCastle.halfW) foeCastle.takeDamage(a.selfDestruct.dmg * this.power);
       this.scene.burst(this.x, this.y - 40, this.side, r / 20);
       this.scene.cameras.main.shake(200, 0.006);
     }
@@ -369,6 +392,7 @@ export class Unit {
   }
 
   drawHp() {
+    if (this.dead) return;
     const g = this.hpBar;
     g.clear();
     if (this.hp >= this.maxHp && !this.def.boss && !this.shield) return;
