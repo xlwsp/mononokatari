@@ -14,6 +14,7 @@ export class PreviewScene extends Phaser.Scene {
   }
 
   create() {
+    Object.assign(this, { nightBtn: null, autoTimer: null, auto: false, night: false }); // 前に開いたときの残りを消す
     this.bgLayer = this.add.container(0, 0);
     this.baseLayer = this.add.container(0, 0);
     this.baseLayer.add(drawEnemyBase(this, 110));

@@ -81,13 +81,14 @@ export class RankScene extends Phaser.Scene {
     const r = this.save.rank;
     this.status.setText('相手をさがしています…');
     this.oppLayer.removeAll(true);
+    const token = (this.loadToken = {}); // 待っている間に画面が変わったら、何もしない
     const online = await fetchOpponents(r);
+    if (this.loadToken !== token || !this.scene.isActive() || !this.status.active) return;
     let opps = Array.isArray(online?.players) ? online.players.filter((p) => validDeck(p.team)) : [];
     if (opps.length) this.status.setText('🌐 オンライン：本物のプレイヤーの防衛デッキと戦います');
     else this.status.setText('CPUのライバルと戦います（サーバーにつながっていません）');
     // 本物のプレイヤーが3人いなければCPUでうめる
     if (opps.length < 3) opps = [...opps, ...pickOpponents(botPool(r.season), r.rating, r.id).slice(0, 3 - opps.length)];
-    if (!this.scene.isActive()) return;
     opps.forEach((o, i) => this.oppCard(o, 490, 140 + i * 172));
   }
 
@@ -123,6 +124,7 @@ export class RankScene extends Phaser.Scene {
   async showRanking() {
     const r = this.save.rank;
     const online = await fetchRanking(r.season);
+    if (!this.scene.isActive() || !this.status.active) return; // 待っている間に別の画面へ行った
     let list = Array.isArray(online?.players) ? online.players : null;
     const title = list ? '🏆 ランキング（オンライン）' : '🏆 ランキング（CPUのライバルとあなた）';
     if (!list) list = [...botPool(r.season), { id: r.id, name: r.name, rating: r.rating }];

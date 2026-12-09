@@ -13,6 +13,8 @@ export class MenuScene extends Phaser.Scene {
   }
 
   create() {
+    // 前に開いたときの部品の残りを消す（残っていると、メニューに戻ったときに止まる）
+    Object.assign(this, { castleImg: null, skinBtn: null, skinShow: null, skinAsk: null, cells: null, evoBtn: null, saveMsg: null });
     this.save = loadSave();
     stageBg(this, STAGES[0], false);
     this.add.rectangle(W / 2, 360, W, 720, 0x0e0a1f, 0.55); // 墨夜の色をうすくかぶせる

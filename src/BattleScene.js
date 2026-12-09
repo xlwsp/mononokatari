@@ -37,6 +37,8 @@ export class BattleScene extends Phaser.Scene {
   }
 
   init(data) {
+    // 前のバトルの残り（チュートリアル・遊び方・手札の絵など）を消しておく。残っていると、もう一度遊んだときに止まる
+    Object.assign(this, { tut: null, tour: null, cardViews: null, buildIdx: 0, popCount: 0, drag: null, mmDrag: false, duskShown: false, usedCards: 0, keys: null });
     this.stageIndex = data.stage ?? 0;
     this.stageDef = BATTLE_STAGES[this.stageIndex];
     this.rank = data.rank ?? null; // ランク戦の相手 { name, rating, team(=デッキ), bg }
