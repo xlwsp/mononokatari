@@ -908,7 +908,7 @@ export class BattleScene extends Phaser.Scene {
     const help = fix(button(this, 966, 36, 52, 52, '？', () => this.runTour(), { size: 26 }).setDepth(D));
     const quit = button(this, 1200, 36, 130, 52, this.rank ? '降参' : 'やめる', () => (this.rank ? this.finish(false, '降参') : this.scene.start('menu')), { size: 20 }).setDepth(D);
     this.buffText = text(this, 20, 18, '', 20, '#ffffff', { stroke: INK, strokeThickness: 5 }).setDepth(D);
-    this.waitText = text(this, 300 + 2 * 148 + 11, PANEL_Y + 74, '', 28, '#ffffff', { stroke: INK, strokeThickness: 6 }).setOrigin(0.5).setDepth(305);
+    this.waitText = text(this, 300 + 2 * 148 + 11, PANEL_Y - 16, '', 22, '#ffffff', { stroke: INK, strokeThickness: 6 }).setOrigin(0.5).setDepth(305);
     // 上の小さい地図と、両方の城の体力
     this.mmGfx = this.add.graphics().setDepth(D);
     this.myHpText = text(this, MM.x - 16, MM.y + MM.h / 2, '', 20, '#ffffff', { stroke: INK, strokeThickness: 5 }).setOrigin(1, 0.5).setDepth(D);
