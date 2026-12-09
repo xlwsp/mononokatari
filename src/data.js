@@ -91,11 +91,11 @@ export const ENEMIES = {
 // builds: 百鬼夜行も施設を建てる（at 秒に key を建てる。同じ key をもう一度書くと強化）
 export const BATTLE_STAGES = [
   {
-    name: 'はじめての戦い', bg: 'forest', baseHp: 9000, reward: 50, tutorial: true, unlock: 'rangyo',
+    name: 'はじめての戦い', area: '京のはずれ', bg: 'forest', baseHp: 9000, reward: 50, tutorial: true, unlock: 'rangyo',
     spawns: [{ key: 'kasa', start: 10, every: 12 }, { key: 'zako_ghost', start: 50, every: 18 }],
   },
   {
-    name: '鎮守の森', bg: 'forest', baseHp: 21000, power: 1.6, reward: 150, unlock: 'maimai',
+    name: '鎮守の森', area: '嵯峨野', bg: 'forest', baseHp: 21000, power: 1.6, reward: 150, unlock: 'maimai',
     spawns: [
       { key: 'zako_ghost', start: 3, every: 6 },
       { key: 'zako_lantern', start: 15, every: 10 },
@@ -106,7 +106,7 @@ export const BATTLE_STAGES = [
     builds: [{ key: 'egg', at: 60 }, { key: 'egg', at: 180 }],
   },
   {
-    name: '川辺の村', bg: 'riverside', baseHp: 30000, power: 1.6, pace: 0.75, reward: 250, unlock: 'gekomaru',
+    name: '川辺の村', area: '宇治', bg: 'riverside', baseHp: 30000, power: 1.6, pace: 0.75, reward: 250, unlock: 'gekomaru',
     spawns: [
       { key: 'zako_ghost', start: 3, every: 7 },
       { key: 'zako_lantern', start: 10, every: 11 },
@@ -118,7 +118,7 @@ export const BATTLE_STAGES = [
     builds: [{ key: 'toy', at: 60 }, { key: 'hive', at: 140 }, { key: 'toy', at: 220 }],
   },
   {
-    name: '山寺', bg: 'temple', baseHp: 36000, power: 1.6, pace: 0.75, reward: 400, unlock: 'tomosibi',
+    name: '山寺', area: '比叡山', bg: 'temple', baseHp: 36000, power: 1.6, pace: 0.75, reward: 400, unlock: 'tomosibi',
     spawns: [
       { key: 'zako_lantern', start: 3, every: 7 },
       { key: 'oni_mask', start: 15, every: 15 },
@@ -130,7 +130,73 @@ export const BATTLE_STAGES = [
     boss: 'boss3', bossAt: 0.5,
     builds: [{ key: 'hive', at: 80 }, { key: 'obake', at: 140 }, { key: 'radio', at: 190 }, { key: 'lamp', at: 230 }, { key: 'obake', at: 280 }],
   },
+  // ---- ここから先（2026-12-09 追加）：日本を旅する。だんだん強くなるので、妖怪のレベルを上げてから ----
+  {
+    name: '竹林の古道', area: '嵐山', bg: 'bamboo', baseHp: 40000, power: 1.7, pace: 0.75, reward: 450, unlock: 'kohaku',
+    spawns: [{ key: 'kasa', start: 3, every: 8 }, { key: 'fox', start: 12, every: 14 }, { key: 'zako_ghost', start: 20, every: 9 }, { key: 'tanuki', start: 45, every: 28 }, { key: 'red_oni', start: 110, every: 50 }],
+    boss: 'boss2', bossAt: 0.5,
+    builds: [{ key: 'toy', at: 50 }, { key: 'egg', at: 110 }, { key: 'toy', at: 170 }, { key: 'radio', at: 230 }],
+  },
+  {
+    name: '夜祭りの宿場', area: '奈良', bg: 'festival', baseHp: 44000, power: 1.8, pace: 0.74, reward: 500, unlock: 'kuroro',
+    spawns: [{ key: 'zako_lantern', start: 3, every: 6 }, { key: 'zako_ghost', start: 8, every: 8 }, { key: 'oni_mask', start: 20, every: 14 }, { key: 'kasa', start: 35, every: 16 }, { key: 'big_tanuki', start: 120, every: 55 }],
+    boss: 'boss1', bossAt: 0.5,
+    builds: [{ key: 'obake', at: 50 }, { key: 'lamp', at: 100 }, { key: 'hive', at: 150 }, { key: 'obake', at: 210 }],
+  },
+  {
+    name: '霧の湖', area: '近江', bg: 'riverside', baseHp: 48000, power: 1.95, pace: 0.72, reward: 550, unlock: 'komori',
+    spawns: [{ key: 'zako_ghost', start: 3, every: 6 }, { key: 'fox', start: 10, every: 12 }, { key: 'tanuki', start: 30, every: 22 }, { key: 'zako_lantern', start: 40, every: 10 }, { key: 'red_oni', start: 90, every: 45 }],
+    boss: 'boss2', bossAt: 0.55,
+    builds: [{ key: 'hive', at: 40 }, { key: 'hive', at: 120 }, { key: 'giant', at: 160 }, { key: 'toy', at: 200 }],
+  },
+  {
+    name: '鬼ヶ岳', area: '大江山', bg: 'temple', baseHp: 52000, power: 2.1, pace: 0.7, reward: 600, unlock: 'uroko',
+    spawns: [{ key: 'oni_mask', start: 3, every: 9 }, { key: 'red_oni', start: 30, every: 30 }, { key: 'kasa', start: 15, every: 12 }, { key: 'big_tanuki', start: 80, every: 45 }, { key: 'fox', start: 50, every: 20 }],
+    boss: 'boss3', bossAt: 0.55,
+    builds: [{ key: 'radio', at: 40 }, { key: 'toy', at: 80 }, { key: 'radio', at: 130 }, { key: 'giant', at: 180 }, { key: 'toy', at: 230 }],
+  },
+  {
+    name: '狐の竹やぶ', area: '伏見', bg: 'bamboo', baseHp: 56000, power: 2.25, pace: 0.68, reward: 650, unlock: 'sinonome',
+    spawns: [{ key: 'fox', start: 3, every: 7 }, { key: 'kasa', start: 10, every: 10 }, { key: 'zako_ghost', start: 18, every: 8 }, { key: 'tanuki', start: 40, every: 24 }, { key: 'big_tanuki', start: 100, every: 45 }],
+    boss: 'boss2', bossAt: 0.6,
+    builds: [{ key: 'egg', at: 30 }, { key: 'hive', at: 80 }, { key: 'egg', at: 130 }, { key: 'lamp', at: 170 }, { key: 'giant', at: 220 }],
+  },
+  {
+    name: '百鬼の祭', area: '祇園', bg: 'festival', baseHp: 60000, power: 2.3, pace: 0.7, reward: 700, unlock: 'nejimaru',
+    spawns: [{ key: 'zako_lantern', start: 3, every: 5 }, { key: 'oni_mask', start: 10, every: 10 }, { key: 'red_oni', start: 40, every: 32 }, { key: 'zako_ghost', start: 15, every: 7 }, { key: 'big_tanuki', start: 90, every: 40 }],
+    boss: 'boss1', bossAt: 0.6,
+    builds: [{ key: 'obake', at: 30 }, { key: 'lamp', at: 70 }, { key: 'obake', at: 120 }, { key: 'radio', at: 160 }, { key: 'obake', at: 210 }],
+  },
+  {
+    name: '大社の森', area: '出雲', bg: 'forest', baseHp: 65000, power: 2.4, pace: 0.7, reward: 800,
+    spawns: [{ key: 'zako_ghost', start: 18, every: 5 }, { key: 'oni_mask', start: 23, every: 9 }, { key: 'fox', start: 30, every: 12 }, { key: 'tanuki', start: 45, every: 20 }, { key: 'red_oni', start: 75, every: 30 }, { key: 'big_tanuki', start: 105, every: 38 }],
+    boss: 'boss3', bossAt: 0.6,
+    builds: [{ key: 'toy', at: 30 }, { key: 'hive', at: 60 }, { key: 'radio', at: 100 }, { key: 'giant', at: 140 }, { key: 'toy', at: 180 }, { key: 'radio', at: 220 }],
+  },
+  {
+    name: '都の大門', area: '平安京', bg: 'temple', baseHp: 72000, power: 2.5, pace: 0.72, reward: 1200, chapterBoss: true,
+    spawns: [{ key: 'oni_mask', start: 18, every: 7 }, { key: 'zako_lantern', start: 20, every: 6 }, { key: 'red_oni', start: 40, every: 25 }, { key: 'fox', start: 27, every: 11 }, { key: 'big_tanuki', start: 75, every: 32 }, { key: 'kasa', start: 35, every: 12 }],
+    boss: 'boss3', bossAt: 0.7,
+    builds: [{ key: 'obake', at: 25 }, { key: 'egg', at: 50 }, { key: 'radio', at: 80 }, { key: 'lamp', at: 110 }, { key: 'giant', at: 150 }, { key: 'obake', at: 190 }, { key: 'radio', at: 230 }],
+  },
 ];
+for (const [i, sd] of BATTLE_STAGES.entries()) sd.exp ??= 60 + i * 30; // クリアしたときにデッキの妖怪がもらう経験値
+
+// 章（にゃんこのように、日本から旅が始まる）。stages は BATTLE_STAGES の番号
+export const CHAPTERS = [
+  { name: '第一章　妖怪の国・日本', stages: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
+  { name: '第二章　海をこえて', soon: true, note: '近日公開' },
+  { name: '第三章　世界の百鬼夜行', soon: true, note: '近日公開' },
+];
+
+// ---------- 妖怪のレベル ----------
+// ストーリーをクリアすると、デッキに入れていた妖怪が経験値をもらう。レベルが上がると体力・攻撃が上がる
+// 進化は Lv.EVO_LEVEL から（小判も使う）。進化してもレベルはそのまま
+export const MAX_LEVEL = 20;
+export const EVO_LEVEL = 10;
+export const LEVEL_BONUS = 0.08; // 1レベルごとに体力・攻撃 +8%
+export const expToNext = (lv) => 40 + lv * 30; // その レベル → 次 に必要な経験値
+export const levelPower = (lv) => 1 + (Math.max(1, lv) - 1) * LEVEL_BONUS;
 
 // 最初からいる仲間。ほかはステージクリア（BATTLE_STAGES の unlock）か小判で仲間にする
 export const STARTER_UNITS = ['kodama', 'suzune', 'hakua'];

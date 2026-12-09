@@ -1,4 +1,4 @@
-import { STARTER_UNITS, UNITS, BUILDINGS, DECK_SIZE, CASTLE_SKINS } from './data.js';
+import { STARTER_UNITS, UNITS, BUILDINGS, DECK_SIZE, CASTLE_SKINS, MAX_LEVEL, expToNext } from './data.js';
 import { newRankData } from './rank.js';
 
 const KEY = 'mononokatari_save_v2';
@@ -28,7 +28,13 @@ export function loadSave() {
   // 城の見た目（スキン）
   const skins = [...new Set(['castle_default', ...(s.skins || [])])].filter((k) => CASTLE_SKINS[k]);
   const skin = skins.includes(s.skin) ? s.skin : 'castle_default';
-  return { coins: s.coins || 0, cleared: s.cleared || [], owned, evolved, deck, rank, skins, skin };
+  // 妖怪のレベル（進化前のキーで持つ）{ kodama: { lv: 3, exp: 20 } }
+  const levels = {};
+  for (const k of owned) {
+    const l = s.levels?.[k];
+    levels[k] = { lv: Math.min(MAX_LEVEL, Math.max(1, l?.lv | 0 || 1)), exp: Math.max(0, l?.exp | 0) };
+  }
+  return { coins: s.coins || 0, cleared: s.cleared || [], owned, evolved, deck, rank, skins, skin, levels };
 }
 
 export function writeSave(save) {
@@ -43,6 +49,35 @@ export function addUnit(save, key) {
   return true;
 }
 
+/** 妖怪のレベル（進化後のキーでもよい） */
+export function unitLevel(save, key) {
+  const base = UNITS[key]?.base ?? key;
+  return save.levels?.[base]?.lv ?? 1;
+}
+
+/** 経験値をあげる。上がったレベルの数を返す */
+export function addExp(save, key, n) {
+  const base = UNITS[key]?.base ?? key;
+  if (!UNITS[base]) return 0;
+  const l = (save.levels[base] ??= { lv: 1, exp: 0 });
+  let ups = 0;
+  l.exp += n;
+  while (l.lv < MAX_LEVEL && l.exp >= expToNext(l.lv)) {
+    l.exp -= expToNext(l.lv);
+    l.lv++;
+    ups++;
+  }
+  if (l.lv >= MAX_LEVEL) l.exp = 0;
+  return ups;
+}
+
+/** バトルで使う、妖怪ごとのレベル { バトルのキー: レベル } */
+export function battleLevels(save) {
+  const out = {};
+  for (const k of battleDeck(save)) if (UNITS[k]) out[k] = unitLevel(save, k);
+  return out;
+}
+
 /** バトルで使うデッキ：進化した妖怪は進化後の姿にする */
 export function battleDeck(save) {
   return save.deck.map((k) => (save.evolved.includes(k) ? UNITS[k].evo : k));
@@ -52,7 +87,7 @@ export function battleDeck(save) {
 const CODE_PREFIX = 'MONO1-';
 
 export function exportCode(save) {
-  const data = { c: save.coins, cl: save.cleared, o: save.owned, e: save.evolved, d: save.deck, r: save.rank, s: save.skins, sk: save.skin };
+  const data = { c: save.coins, cl: save.cleared, o: save.owned, e: save.evolved, d: save.deck, r: save.rank, s: save.skins, sk: save.skin, l: save.levels };
   return CODE_PREFIX + btoa(JSON.stringify(data));
 }
 
@@ -63,7 +98,7 @@ export function importCode(code) {
     if (!raw.startsWith(CODE_PREFIX)) return null;
     const d = JSON.parse(atob(raw.slice(CODE_PREFIX.length)));
     if (typeof d.c !== 'number' || !Array.isArray(d.cl) || !Array.isArray(d.o)) return null;
-    localStorage.setItem(KEY, JSON.stringify({ coins: d.c, cleared: d.cl, owned: d.o, evolved: d.e, deck: d.d, team: d.t, rank: d.r, skins: d.s, skin: d.sk }));
+    localStorage.setItem(KEY, JSON.stringify({ coins: d.c, cleared: d.cl, owned: d.o, evolved: d.e, deck: d.d, team: d.t, rank: d.r, skins: d.s, skin: d.sk, levels: d.l }));
     return loadSave();
   } catch {
     return null;

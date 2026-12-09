@@ -1,6 +1,7 @@
 // 見た目の共通部品。モノノカタリのほかのゲーム（妖怪タワーバトル・ろくろ首）と同じ「百鬼夜行テーマ」：
 //   墨夜（暗い紺紫）・朱・金・和紙の色、漆塗りの木札のボタン、見出しは筆文字（Yuji Syuku）、本文は丸ゴシック（Zen Maru Gothic）
 import { sfx } from './sfx.js';
+import { cardInfo, cardText } from './data.js';
 export const FONT = '"Zen Maru Gothic", Hiragino Maru Gothic ProN, Hiragino Sans, Noto Sans JP, sans-serif';
 export const BRUSH = '"Yuji Syuku", "Hiragino Mincho ProN", "Yu Mincho", serif';
 export const INK = '#2a1a12'; // 墨（明るい紙の上の字・字のふち）
@@ -119,4 +120,34 @@ export function cardIcon(scene, key, x, y, size, info) {
     return img;
   }
   return text(scene, x, y, info?.icon ?? '？', Math.round(size * 0.72)).setOrigin(0.5);
+}
+
+/**
+ * SHIN さんのデザインのカード（わく・コスト・名前・絵・【役割】説明）を1枚作る。Container を返す
+ * opt.lv: 右上にレベル / opt.dim: 暗く（持っていない）
+ */
+export function makeCard(scene, x, y, key, scale = 1, opt = {}) {
+  const info = cardInfo(key);
+  const w = 120 * scale;
+  const h = 140 * scale;
+  const frame = { unit: 'card_unit', build: 'card_build', common: 'card_common' }[info.kind];
+  const c = scene.add.container(x, y);
+  c.add(scene.add.image(0, 0, frame).setDisplaySize(w, h));
+  const icon = cardIcon(scene, key, 0, -10 * scale, 46 * scale, info);
+  c.add(icon);
+  c.add(text(scene, -w / 2 + 0.176 * w, -h / 2 + 0.152 * h, `${info.cost}`, 17 * scale, '#ffffff', { fontStyle: 'bold' }).setOrigin(0.5));
+  const nm = info.name;
+  c.add(text(scene, 0.095 * w, -h / 2 + 0.152 * h, nm, (nm.length > 6 ? 10 : nm.length > 4 ? 12 : 14) * scale, '#ffffff', { fontStyle: 'bold' }).setOrigin(0.5));
+  const [role, desc] = cardText(key);
+  c.add(text(scene, -w / 2 + 8 * scale, h * 0.165, `【${role}】\n${desc}`, 10 * scale, '#ffffff', { wordWrap: { width: w - 14 * scale, useAdvancedWrap: true }, lineSpacing: -2 }));
+  if (opt.lv) {
+    const g = scene.add.graphics();
+    g.fillStyle(0x2a1110, 0.95).fillRoundedRect(w / 2 - 40 * scale, -h * 0.3, 36 * scale, 18 * scale, 5 * scale);
+    g.lineStyle(1.5, THEME.kin, 1).strokeRoundedRect(w / 2 - 40 * scale, -h * 0.3, 36 * scale, 18 * scale, 5 * scale);
+    c.add([g, text(scene, w / 2 - 22 * scale, -h * 0.3 + 9 * scale, `Lv${opt.lv}`, 11 * scale, KIN, { fontStyle: 'bold' }).setOrigin(0.5)]);
+  }
+  c.icon = icon;
+  c.cardW = w;
+  c.cardH = h;
+  return c;
 }

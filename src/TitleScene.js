@@ -59,7 +59,10 @@ export class BootScene extends Phaser.Scene {
   create() {
     // 確認用：?battle=0 でステージ1にすぐ入る（&auto=1 で自動でカードを使う、&deck=a,b でデッキ指定）
     const q = new URLSearchParams(location.search);
-    if (q.has('battle')) this.scene.start('battle', { stage: Number(q.get('battle')) || 0, deck: (q.get('deck') || 'kodama,suzune,hakua,ballista,spring,toy,hive,egg,obake,giant').split(','), auto: q.get('auto') === '1', power: Number(q.get('power')) || 0 });
+    const deck = (q.get('deck') || 'kodama,suzune,hakua,ballista,spring,toy,hive,egg,obake,giant').split(',');
+    // &lv=10 で妖怪のレベルを決めて確認できる
+    const levels = q.has('lv') ? Object.fromEntries(deck.map((k) => [k, Number(q.get('lv'))])) : undefined;
+    if (q.has('battle')) this.scene.start('battle', { stage: Number(q.get('battle')) || 0, deck, levels, auto: q.get('auto') === '1', power: Number(q.get('power')) || 0 });
     else this.scene.start('title');
   }
 }

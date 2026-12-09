@@ -1,12 +1,18 @@
-import { W, STAGES, stageBg } from './backgrounds.js';
-import { UNITS, BUILDINGS, BASE_UNITS, BATTLE_STAGES, TITLE, SUBTITLE, SHOP_PRICES, DECK_SIZE, CASTLE_SKINS, cardInfo, evoPrice } from './data.js';
-import { loadSave, writeSave, addUnit, exportCode, importCode, resetSave, battleDeck } from './save.js';
-import { text, brush, button, cardIcon, panel, INK, WASHI, KIN, SHU } from './ui.js';
+import { W, H } from './backgrounds.js';
+import { UNITS, ENEMIES, BATTLE_STAGES, TITLE, SUBTITLE, CASTLE_SKINS, CHAPTERS } from './data.js';
+import { loadSave, writeSave, exportCode, importCode, resetSave, battleDeck, unitLevel } from './save.js';
+import { text, brush, button, panel, drawLacquer, WASHI, KIN, SHU } from './ui.js';
 import { RANK_UNLOCK_STAGE, tierOf } from './rank.js';
 
-const INK_HEX = 0x3a2416;
+// ストーリーの地図（ステージをえらぶ）。デッキ編成は DeckScene
+// 地図の上の、ステージの丸の場所（2段のくねくね道）
+const NODE_POS = [
+  [110, 230], [290, 200], [470, 235], [650, 200], [830, 235], [1010, 200],
+  [1170, 330], [1010, 440], [830, 405], [650, 440], [470, 405], [270, 430],
+];
+/** おすすめのレベル（だいたい） */
+export const recLevel = (i) => Math.max(1, Math.round(1 + i * 1.3));
 
-// ステージ選択と編成
 export class MenuScene extends Phaser.Scene {
   constructor() {
     super('menu');
@@ -14,50 +20,187 @@ export class MenuScene extends Phaser.Scene {
 
   create() {
     // 前に開いたときの部品の残りを消す（残っていると、メニューに戻ったときに止まる）
-    Object.assign(this, { castleImg: null, skinBtn: null, skinShow: null, skinAsk: null, cells: null, evoBtn: null, saveMsg: null });
+    Object.assign(this, { castleImg: null, skinBtn: null, skinShow: null, skinAsk: null, saveMsg: null, info: null, chapter: 0 });
     this.save = loadSave();
-    stageBg(this, STAGES[0], false);
-    this.add.rectangle(W / 2, 360, W, 720, 0x0e0a1f, 0.55); // 墨夜の色をうすくかぶせる
+    if (this.textures.exists('field_day')) this.add.image(0, 0, 'field_day').setOrigin(0).setDisplaySize(W * 2, 768);
+    this.add.rectangle(W / 2, H / 2, W, H, 0x0e0a1f, 0.5); // 墨夜の色をうすくかぶせる
 
-    brush(this, 24, 12, `${TITLE} ${SUBTITLE}`, 34, KIN);
-    this.coinText = brush(this, W - 24, 18, '', 28, KIN).setOrigin(1, 0);
-    button(this, W - 300, 38, 170, 50, '📖 遊び方', () => this.scene.start('howto'), { size: 20, fill: 0xffd36a });
+    brush(this, 24, 10, `${TITLE} ${SUBTITLE}`, 34, KIN);
+    this.coinText = brush(this, W - 24, 16, `小判 ${this.save.coins}`, 28, KIN).setOrigin(1, 0);
+    button(this, W - 290, 36, 170, 50, '📖 遊び方', () => this.scene.start('howto'), { size: 20 });
 
-    // ステージ
-    text(this, 24, 70, 'ステージをえらぶ（押すとバトル開始）', 22, WASHI, { stroke: '#000000', strokeThickness: 3 });
-    BATTLE_STAGES.forEach((sd, i) => {
-      const unlocked = i === 0 || this.save.cleared.includes(i - 1);
-      const done = this.save.cleared.includes(i);
-      const label = unlocked ? `${sd.name}${done ? ' ★' : ''}` : '？？？ 🔒';
-      const b = button(this, 165 + i * 317, 145, 295, 80, label, () => this.start(i), { size: 26 });
-      b.setEnabled(unlocked);
-    });
+    this.mapLayer = this.add.container(0, 0);
+    this.drawChapter();
 
-    // 編成
-    this.deckTitle = text(this, 24, 205, '', 20, WASHI, { stroke: '#000000', strokeThickness: 3 });
-    this.evoMode = false;
-    const keys = [...BASE_UNITS, ...Object.keys(BUILDINGS)];
-    this.cells = keys.map((key, i) => this.makeCell(key, cardInfo(key), 66 + (i % 10) * 127, 288 + Math.floor(i / 10) * 120));
-    this.toast = text(this, W / 2, 622, '', 24, KIN, { stroke: '#000000', strokeThickness: 5 }).setOrigin(0.5);
-    this.refresh();
-
-    button(this, W - 110, 690, 190, 46, '背景を見る', () => this.scene.start('preview'), { size: 18 });
-    button(this, 110, 690, 190, 46, '💾 セーブ', () => this.openSavePanel(), { size: 20 });
-    this.evoBtn = button(this, 322, 690, 200, 46, '✨ 進化させる', () => this.toggleEvo(), { size: 18 });
-    // 城の見た目（スキン）：押すたびに切りかえ。持っていないものは小判で買う
-    this.castleImg = this.add.image(W - 300, 690, this.save.skin).setOrigin(0.5);
-    this.castleImg.setScale(54 / this.castleImg.height);
-    this.skinBtn = button(this, W - 300, 690, 160, 46, '', () => this.nextSkin(), { size: 16 });
-    this.skinBtn.add(this.castleImg.setPosition(-58, 0));
-    this.skinShow = this.save.skin;
-    this.drawSkin();
-    const rankOpen = this.save.cleared.includes(RANK_UNLOCK_STAGE);
-    const tier = tierOf(this.save.rank.rating);
-    const rankBtn = button(this, W / 2, 682, 360, 62, rankOpen ? `⚔ ランク戦（${tier.name}）` : '⚔ ランク戦 🔒', () => {
+    // 下のボタン
+    const save = this.save;
+    button(this, 190, 676, 300, 66, '🃏 デッキ編成', () => this.scene.start('deck'), { size: 26, fill: 0xffd36a });
+    const rankOpen = save.cleared.includes(RANK_UNLOCK_STAGE);
+    const tier = tierOf(save.rank.rating);
+    button(this, 520, 676, 300, 66, rankOpen ? `⚔ ランク戦（${tier.name}）` : '⚔ ランク戦 🔒', () => {
       if (!rankOpen) return this.say(`「${BATTLE_STAGES[RANK_UNLOCK_STAGE].name}」をクリアすると遊べるよ`);
       if (!this.hasUnit()) return this.say('デッキに妖怪を1体以上入れてね');
       this.scene.start('rank');
-    }, { size: 24, fill: rankOpen ? 0xffd36a : 0xd8cbb8 });
+    }, { size: 22 });
+    button(this, 780, 676, 170, 56, '💾 セーブ', () => this.openSavePanel(), { size: 20 });
+    // 城の見た目（スキン）：押すたびに切りかえ。持っていないものは小判で買う
+    this.castleImg = this.add.image(0, 0, save.skin).setOrigin(0.5);
+    this.skinBtn = button(this, 980, 676, 190, 56, '', () => this.nextSkin(), { size: 16 });
+    this.skinBtn.add(this.castleImg.setPosition(-66, 0));
+    this.skinShow = save.skin;
+    this.drawSkin();
+    button(this, 1180, 676, 150, 56, '背景を見る', () => this.scene.start('preview'), { size: 16 });
+    this.toast = text(this, W / 2, 610, '', 22, KIN, { stroke: '#000000', strokeThickness: 5 }).setOrigin(0.5).setDepth(50);
+  }
+
+  /** 今の章の地図を描く */
+  drawChapter() {
+    const L = this.mapLayer;
+    L.removeAll(true);
+    const ch = CHAPTERS[this.chapter];
+    const add = (o) => (L.add(o), o);
+    add(panel(this, 30, 76, W - 60, 500, { alpha: 0.82 }));
+    add(brush(this, W / 2, 110, ch.name, 30, KIN).setOrigin(0.5));
+    // 章の切りかえ
+    if (this.chapter > 0) add(button(this, 90, 110, 90, 44, '◀', () => this.setChapter(-1), { size: 20 }));
+    if (this.chapter < CHAPTERS.length - 1) add(button(this, W - 90, 110, 90, 44, '▶', () => this.setChapter(1), { size: 20 }));
+    if (ch.soon) {
+      add(brush(this, W / 2, 330, ch.note ?? '近日公開', 48, '#b8b0d0').setOrigin(0.5));
+      add(text(this, W / 2, 400, 'この先の旅は、ただいま準備中…', 22, WASHI).setOrigin(0.5));
+      return;
+    }
+    const cleared = this.save.cleared;
+    const open = (i) => i === 0 || cleared.includes(i - 1);
+    // 道（点線）
+    const g = add(this.add.graphics());
+    const pts = ch.stages.map((i) => NODE_POS[ch.stages.indexOf(i)]);
+    for (let k = 0; k < pts.length - 1; k++) {
+      const [x0, y0] = pts[k];
+      const [x1, y1] = pts[k + 1];
+      const done = cleared.includes(ch.stages[k]);
+      const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 16);
+      for (let j = 1; j < n; j++) {
+        g.fillStyle(done ? 0xf4dc95 : 0x8a7a68, done ? 1 : 0.6).fillCircle(x0 + ((x1 - x0) * j) / n, y0 + ((y1 - y0) * j) / n, 3.5);
+      }
+    }
+    // つぎに遊ぶステージ（まだクリアしていない一番前）
+    const nextI = ch.stages.find((i) => open(i) && !cleared.includes(i));
+    ch.stages.forEach((i, k) => {
+      const [x, y] = NODE_POS[k];
+      const sd = BATTLE_STAGES[i];
+      const unlocked = open(i);
+      const done = cleared.includes(i);
+      const big = sd.chapterBoss;
+      const r = big ? 40 : 32;
+      const c = add(this.add.container(x, y));
+      const ng = this.add.graphics();
+      if (i === nextI) {
+        ng.fillStyle(0xe8583a, 0.35).fillCircle(0, 0, r + 12);
+        this.tweens.add({ targets: c, scale: 1.08, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      }
+      ng.fillStyle(0x000000, 0.4).fillCircle(2, 4, r);
+      ng.fillStyle(unlocked ? (done ? 0x8a2a18 : 0x2a1110) : 0x3a3440, 1).fillCircle(0, 0, r);
+      ng.lineStyle(3, unlocked ? 0xd9b45a : 0x6a6470, 1).strokeCircle(0, 0, r);
+      ng.lineStyle(1, 0xd9b45a, 0.5).strokeCircle(0, 0, r - 5);
+      c.add(ng);
+      c.add(brush(this, 0, -2, unlocked ? `${i + 1}` : '🔒', big ? 30 : 24, unlocked ? KIN : '#9a94a0').setOrigin(0.5));
+      if (done) c.add(text(this, r - 6, -r + 4, '★', 22, '#ffd36a', { stroke: '#000000', strokeThickness: 3 }).setOrigin(0.5));
+      if (sd.boss) c.add(text(this, -r + 4, -r + 6, big ? '👹' : '💀', big ? 22 : 16).setOrigin(0.5));
+      const nm = unlocked ? sd.name : '？？？';
+      c.add(text(this, 0, r + 14, nm, 15, unlocked ? WASHI : '#9a94a0', { stroke: '#000000', strokeThickness: 3 }).setOrigin(0.5));
+      if (unlocked) c.add(text(this, 0, r + 32, sd.area ?? '', 12, '#d8c8a8', { stroke: '#000000', strokeThickness: 3 }).setOrigin(0.5));
+      c.setSize(r * 2 + 20, r * 2 + 20).setInteractive({ useHandCursor: true });
+      c.on('pointerdown', () => (unlocked ? this.showStage(i) : this.say('前のステージをクリアすると行けるよ')));
+    });
+    const doneN = ch.stages.filter((i) => cleared.includes(i)).length;
+    add(text(this, W - 60, 548, `クリア ${doneN} / ${ch.stages.length}`, 18, KIN, { stroke: '#000000', strokeThickness: 3 }).setOrigin(1, 0.5));
+    add(text(this, 60, 548, 'ステージの丸をタップ', 16, WASHI, { stroke: '#000000', strokeThickness: 3 }).setOrigin(0, 0.5));
+  }
+
+  setChapter(d) {
+    this.chapter = Phaser.Math.Clamp(this.chapter + d, 0, CHAPTERS.length - 1);
+    this.drawChapter();
+  }
+
+  /** ステージの説明（出てくる敵・ごほうび・おすすめレベル）と「出陣」 */
+  showStage(i) {
+    this.info?.forEach((o) => o.destroy());
+    const sd = BATTLE_STAGES[i];
+    const parts = [];
+    const add = (o) => (parts.push(o.setDepth(400)), o);
+    this.info = parts;
+    const close = () => (parts.forEach((o) => o.destroy()), (this.info = null));
+    add(this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.55).setInteractive()).on('pointerdown', close);
+    const px = W / 2 - 360;
+    const py = 90;
+    add(panel(this, px, py, 720, 520));
+    add(this.add.zone(W / 2, py + 260, 720, 520).setInteractive()); // 板の上を押しても閉じない
+    add(text(this, W / 2, py + 34, `${i + 1}．${sd.area ?? ''}`, 18, '#d8c8a8').setOrigin(0.5));
+    add(brush(this, W / 2, py + 72, sd.name, 40, KIN).setOrigin(0.5));
+    // 出てくる敵
+    add(text(this, px + 40, py + 120, '出てくる百鬼夜行', 18, WASHI));
+    const foes = [...new Set([...sd.spawns.map((s) => s.key), ...(sd.boss ? [sd.boss] : [])])];
+    const gap = Math.min(80, 390 / foes.length);
+    foes.forEach((k, j) => {
+      const fx = px + 66 + j * gap;
+      const im = add(this.add.image(fx, py + 200, k));
+      im.setScale(Math.min(58 / im.height, (gap - 6) / im.width));
+      add(text(this, fx, py + 244, ENEMIES[k].name, 12, ENEMIES[k].boss ? SHU : WASHI).setOrigin(0.5));
+    });
+    const builds = [...new Set((sd.builds ?? []).map((b) => b.key))];
+    if (builds.length) {
+      add(text(this, px + 40, py + 270, '百鬼夜行が建てる建物', 16, WASHI));
+      builds.forEach((k, j) => {
+        const key = this.textures.exists(`${k}_e`) ? `${k}_e` : k;
+        const im = add(this.add.image(px + 70 + j * 70, py + 330, key));
+        im.setScale(52 / im.height);
+      });
+    }
+    // ごほうび
+    const rx = px + 480;
+    add(text(this, rx, py + 120, 'ごほうび', 18, WASHI));
+    add(text(this, rx, py + 152, `小判 ${sd.reward}`, 22, KIN));
+    add(text(this, rx, py + 184, `経験値 ${sd.exp}\n（デッキの妖怪みんなに）`, 16, KIN));
+    if (sd.unlock && !this.save.owned.includes(sd.unlock)) {
+      add(text(this, rx, py + 236, 'はじめてクリアで仲間に', 15, WASHI));
+      const im = add(this.add.image(rx + 40, py + 300, sd.unlock));
+      im.setScale(60 / im.height);
+      add(text(this, rx + 90, py + 300, UNITS[sd.unlock].name, 20, SHU, { stroke: '#000000', strokeThickness: 3 }).setOrigin(0, 0.5));
+    }
+    // デッキとおすすめレベル
+    const deck = battleDeck(this.save);
+    const units = deck.filter((k) => UNITS[k]);
+    const avg = units.length ? Math.round(units.reduce((a, k) => a + unitLevel(this.save, k), 0) / units.length) : 0;
+    const rec = recLevel(i);
+    add(text(this, px + 40, py + 392, `おすすめ：妖怪のレベル ${rec} くらい　／　今のデッキ：平均 Lv${avg}`, 18, avg >= rec ? WASHI : SHU));
+    deck.slice(0, 10).forEach((k, j) => {
+      const im = add(this.add.image(px + 60 + j * 46, py + 440, k).setAlpha(this.textures.exists(k) ? 1 : 0));
+      if (this.textures.exists(k)) im.setScale(Math.min(40 / im.height, 44 / im.width));
+      else add(text(this, px + 60 + j * 46, py + 440, '・', 20, WASHI).setOrigin(0.5));
+    });
+    add(button(this, px + 560, py + 440, 220, 64, '⚔ 出陣！', () => this.start(i), { size: 26, fill: 0xffd36a }));
+    add(button(this, px + 560, py + 370, 220, 44, 'デッキを変える', () => this.scene.start('deck'), { size: 16 }));
+    add(button(this, px + 690, py + 26, 50, 40, '×', close, { size: 18 }));
+  }
+
+  hasUnit() {
+    return this.save.deck.some((k) => UNITS[k]);
+  }
+
+  say(msg) {
+    this.toast.setText(msg).setAlpha(1);
+    this.tweens.killTweensOf(this.toast);
+    this.tweens.add({ targets: this.toast, alpha: 0, delay: 1800, duration: 400 });
+  }
+
+  refresh() {
+    this.coinText.setText(`小判 ${this.save.coins}`);
+    if (this.castleImg) this.drawSkin();
+  }
+
+  start(stage) {
+    if (!this.hasUnit()) return this.say('デッキに妖怪を1体以上入れてね');
+    this.scene.start('battle', { stage, deck: battleDeck(this.save) });
   }
 
   // ---------- セーブ画面 ----------
@@ -125,29 +268,6 @@ export class MenuScene extends Phaser.Scene {
     this.scene.start('title');
   }
 
-  toggleEvo() {
-    this.evoMode = !this.evoMode;
-    this.evoBtn.setLabel(this.evoMode ? '✨ 進化：やめる' : '✨ 進化させる').setFill(this.evoMode ? 0xffd36a : 0xfff4dc);
-    this.say(this.evoMode ? '進化させたい妖怪をタップしてね' : '');
-    this.refresh();
-  }
-
-  evolve(key) {
-    const save = this.save;
-    const u = UNITS[key];
-    if (!u?.evo) return;
-    if (save.evolved.includes(key)) return this.say(`${UNITS[u.evo].name}はもう進化しているよ`);
-    const price = evoPrice(key);
-    if (save.coins < price) return this.say(`小判が足りない（あと ${price - save.coins}）`);
-    save.coins -= price;
-    save.evolved.push(key);
-    writeSave(save);
-    this.say(`${u.name}は ${UNITS[u.evo].name} に進化した！`);
-    const cell = this.cells.find((c) => c.key === key);
-    this.tweens.add({ targets: cell.icon, scale: cell.icon.scale * 1.3, duration: 200, yoyo: true });
-    this.refresh();
-  }
-
   /** 城のスキン：次の見た目を見せる。持っていれば使う、持っていなければ2回目のタップで買う */
   nextSkin() {
     const save = this.save;
@@ -191,99 +311,4 @@ export class MenuScene extends Phaser.Scene {
     this.skinBtn.setLabel(this.save.skins.includes(show) ? `   🏯 ${CASTLE_SKINS[show].name}` : `   🔒 小判${CASTLE_SKINS[show].price}`);
   }
 
-  hasUnit() {
-    return this.save.deck.some((k) => UNITS[k]);
-  }
-
-  makeCell(key, def, x, y) {
-    const c = this.add.container(x, y);
-    const w = 120;
-    const h = 112;
-    const bg = this.add.graphics();
-    const icon = cardIcon(this, key, 0, -24, 52, def);
-    const u = UNITS[key];
-    const time = !u ? '' : u.air ? '空' : '';
-    const name = text(this, 0, 14, '', 14, INK, { fontStyle: 'bold' }).setOrigin(0.5);
-    const info = text(this, 0, 38, '', 11, '#6a4a36', { align: 'center', wordWrap: { width: 114, useAdvancedWrap: true } }).setOrigin(0.5);
-    const order = text(this, -w / 2 + 10, -h / 2 + 4, '', 20, '#d9412b', { fontStyle: 'bold' });
-    c.add([bg, icon, name, info, order]);
-    c.setSize(w, h).setInteractive({ useHandCursor: true });
-    c.on('pointerdown', () => this.tap(key));
-    return { key, def, bg, icon, name, info, order, w, h, time, building: !!BUILDINGS[key] };
-  }
-
-  /** 仲間にする方法の説明 */
-  howToGet(key) {
-    const i = BATTLE_STAGES.findIndex((s) => s.unlock === key);
-    if (i >= 0) return `「${BATTLE_STAGES[i].name}」クリアで仲間に`;
-    if (SHOP_PRICES[key]) return `小判 ${SHOP_PRICES[key]} で仲間にする`;
-    return '？？？';
-  }
-
-  tap(key) {
-    const save = this.save;
-    if (this.evoMode && save.owned.includes(key)) return this.evolve(key);
-    if (!BUILDINGS[key] && !save.owned.includes(key)) {
-      const price = SHOP_PRICES[key];
-      if (!price) return this.say(this.howToGet(key));
-      if (save.coins < price) return this.say(`小判が足りない（あと ${price - save.coins}）`);
-      save.coins -= price;
-      addUnit(save, key);
-      this.say(`${UNITS[key].name}が仲間になった！`);
-    } else {
-      const i = save.deck.indexOf(key);
-      if (i >= 0) save.deck.splice(i, 1);
-      else if (save.deck.length < DECK_SIZE) save.deck.push(key);
-      else return this.say(`デッキは${DECK_SIZE}枚まで。先に1枚外してね`);
-    }
-    writeSave(save);
-    this.refresh();
-  }
-
-  say(msg) {
-    this.toast.setText(msg).setAlpha(1);
-    this.tweens.killTweensOf(this.toast);
-    this.tweens.add({ targets: this.toast, alpha: 0, delay: 1800, duration: 400 });
-  }
-
-  refresh() {
-    this.coinText.setText(`小判 ${this.save.coins}`);
-    if (this.castleImg) this.drawSkin();
-    this.deckTitle.setText(`デッキ ${this.save.deck.length}/${DECK_SIZE}枚（タップで入れる／外す）　バトルでは毎回ここから3枚＋共通カード2枚が出る`);
-    for (const cell of this.cells) {
-      const owned = cell.building || this.save.owned.includes(cell.key);
-      const n = this.save.deck.indexOf(cell.key);
-      const { bg, w, h } = cell;
-      bg.clear();
-      bg.fillStyle(n >= 0 ? 0xc8371d : 0xd9b45a, 1).fillRoundedRect(-w / 2 - 4, -h / 2 - 4, w + 8, h + 8, 16);
-      // 召喚カード=青・建築カード=緑
-      bg.fillStyle(!owned ? 0xb8ada0 : cell.building ? (n >= 0 ? 0xc8ebb8 : 0xe6f4dc) : n >= 0 ? 0xc8dcff : 0xe6eeff, 1).fillRoundedRect(-w / 2, -h / 2, w, h, 14);
-      cell.order.setText(n >= 0 ? `${n + 1}` : '');
-      if (owned) {
-        // 進化していたら進化後の姿で出す
-        const evolved = this.save.evolved.includes(cell.key);
-        const show = evolved ? UNITS[cell.key].evo : cell.key;
-        if (!cell.building && cell.icon.texture.key !== show) {
-          cell.icon.setTexture(show);
-          cell.icon.setScale(Math.min(52 / cell.icon.height, (52 * 1.3) / cell.icon.width));
-        }
-        cell.icon.clearTint?.();
-        cell.icon.setAlpha(1);
-        const def = cardInfo(show);
-        cell.name.setText(`${def.name}${evolved ? '✨' : ''} ${cell.time}`);
-        if (this.evoMode && !cell.building) cell.info.setText(evolved ? '進化ずみ' : `進化：小判 ${evoPrice(cell.key)}\n→ ${UNITS[UNITS[cell.key].evo].name}`);
-        else cell.info.setText(`${cell.building ? '建築' : '妖力'} ${def.cost}\n${def.short ?? def.note}`);
-      } else {
-        cell.icon.setTint?.(0x222222);
-        cell.icon.setAlpha(0.6); // シルエット
-        cell.name.setText('🔒 ？？？');
-        cell.info.setText(this.howToGet(cell.key));
-      }
-    }
-  }
-
-  start(stage) {
-    if (!this.hasUnit()) return this.say('デッキに妖怪を1体以上入れてね');
-    this.scene.start('battle', { stage, deck: battleDeck(this.save) });
-  }
 }

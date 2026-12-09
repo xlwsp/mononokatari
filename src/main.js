@@ -5,6 +5,7 @@ import { BattleScene } from './BattleScene.js';
 import { PreviewScene } from './PreviewScene.js';
 import { RankScene } from './RankScene.js';
 import { HowToScene } from './HowToScene.js';
+import { DeckScene } from './DeckScene.js';
 
 // 字（Zen Maru Gothic・Yuji Syuku）が読みこまれてから始める（3秒待ってもだめなら、そのまま始める）
 const fontReady = Promise.race([
@@ -23,5 +24,5 @@ window.game = new Phaser.Game({
   input: { activePointers: 3 },
   // 確認用（?auto=1）はタイマーで動かす（ヘッドレスのブラウザでも時間が進むように）
   fps: { forceSetTimeOut: new URLSearchParams(location.search).get('auto') === '1', target: 60 },
-  scene: [BootScene, TitleScene, MenuScene, BattleScene, RankScene, PreviewScene, HowToScene],
+  scene: [BootScene, TitleScene, MenuScene, BattleScene, RankScene, PreviewScene, HowToScene, DeckScene],
 });

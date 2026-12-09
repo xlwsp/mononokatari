@@ -1,8 +1,8 @@
 import { sfx } from './sfx.js';
 import { W, H, STAGES, stageBg } from './backgrounds.js';
-import { UNITS, ENEMIES, BATTLE_STAGES, RULES, BUILDINGS, COMMON_CARDS, HAND_FROM_DECK, HAND_FROM_COMMON, cardInfo, cardText, MONSTERS, AIR_BUILDS, maxLv } from './data.js';
+import { UNITS, ENEMIES, BATTLE_STAGES, RULES, BUILDINGS, COMMON_CARDS, HAND_FROM_DECK, HAND_FROM_COMMON, cardInfo, cardText, MONSTERS, AIR_BUILDS, maxLv, levelPower, MAX_LEVEL, expToNext } from './data.js';
 import { Unit, LANE_Y, canHit } from './Unit.js';
-import { loadSave, writeSave, addUnit, battleDeck } from './save.js';
+import { loadSave, writeSave, addUnit, battleDeck, battleLevels, addExp, unitLevel } from './save.js';
 import { text, brush, button, cardIcon, panel, drawLacquer, INK, WASHI, KIN, SHU } from './ui.js';
 import { tierOf, ratingDelta, aiSkill } from './rank.js';
 import { sendPlayer } from './rankApi.js';
@@ -45,6 +45,9 @@ export class BattleScene extends Phaser.Scene {
     if (this.rank) this.stageDef = { name: 'ランク戦', bg: this.rank.bg, baseHp: RULES.playerBaseHp, spawns: [] };
     if (data.power) this.stageDef = { ...this.stageDef, power: data.power }; // 確認用
     this.deck = data.deck;
+    // 妖怪のレベル：自分はセーブから、ランク戦の相手はレートから（だいたい）
+    this.levels = data.levels ?? battleLevels(loadSave());
+    this.foeLevel = this.rank ? Phaser.Math.Clamp(Math.round((this.rank.rating - 900) / 60) + 1, 1, MAX_LEVEL) : 1;
     this.adWait = false; // ゲームコレクション（mononokatari.com）の広告を待っているあいだ
     this.auto = data.auto;
     this.skin = data.skin ?? loadSave().skin ?? 'castle_default';
@@ -830,7 +833,7 @@ export class BattleScene extends Phaser.Scene {
     const u = new Unit(this, key, def, side.name, side.castle.x + side.dir * 90, {
       flip: isPlayer, // 絵は左向きなので、右へ進む味方は反転
       tint: isPlayer ? null : RANK_TINT,
-      boost: side.lv.dojo ? BUILDINGS.dojo.lv[side.lv.dojo - 1].boost : 0,
+      boost: (side.lv.dojo ? BUILDINGS.dojo.lv[side.lv.dojo - 1].boost : 0) + levelPower(isPlayer ? this.levels[key] ?? 1 : this.foeLevel) - 1, // 修行場とレベル
       hpMul: 1 + side.hpBuff,
       giant: this.rollGiant(side),
     });
@@ -965,8 +968,10 @@ export class BattleScene extends Phaser.Scene {
       const name = text(this, 0.095 * w, -hh / 2 + 0.152 * hh, nm, nm.length > 6 ? 10 : nm.length > 4 ? 12 : 14, '#ffffff', { fontStyle: 'bold' }).setOrigin(0.5);
       const [role, desc] = card.kind === 'up' ? ['強化', `${BUILDINGS[h.key].name} ${card.note}`] : cardText(h.key);
       const body = text(this, -w / 2 + 8, hh * 0.165, `【${role}】\n${desc}`, 10, '#ffffff', { wordWrap: { width: w - 14, useAdvancedWrap: true }, lineSpacing: -2 }).setOrigin(0, 0);
-      v.c.add([icon, cost, name, body, v.shade]);
-      v.parts = [icon, cost, name, body];
+      const parts = [icon, cost, name, body];
+      if (card.kind === 'unit') parts.push(text(this, w / 2 - 8, -hh * 0.27, `Lv${this.levels[h.key] ?? 1}`, 11, KIN, { fontStyle: 'bold', stroke: '#000000', strokeThickness: 3 }).setOrigin(1, 0.5));
+      v.c.add([...parts, v.shade]);
+      v.parts = parts;
       v.card = card;
       fix(v.c);
       v.c.setScale(1, 0.01);
@@ -1414,6 +1419,13 @@ export class BattleScene extends Phaser.Scene {
     save.coins += reward;
     if (win && !save.cleared.includes(this.stageIndex)) save.cleared.push(this.stageIndex);
     const newUnit = win && this.stageDef.unlock && addUnit(save, this.stageDef.unlock) ? this.stageDef.unlock : null;
+    // 経験値：デッキに入れていた妖怪みんなに（負けても 1/3）
+    const exp = Math.round((this.stageDef.exp ?? 60) * (win ? 1 : 1 / 3));
+    const ups = [];
+    for (const k of new Set(this.deck.filter((k) => UNITS[k]))) {
+      const before = unitLevel(save, k);
+      if (addExp(save, k, exp)) ups.push({ k, before, after: unitLevel(save, k) });
+    }
     writeSave(save);
     this.tut?.box.destroy();
 
@@ -1422,17 +1434,31 @@ export class BattleScene extends Phaser.Scene {
     panel(this, W / 2 - 300, 128, 600, 474).setDepth(D);
     brush(this, W / 2, 200, win ? '勝利' : '敗北', 80, win ? KIN : '#b8b0d0', { shadow: { offsetX: 0, offsetY: 0, color: win ? '#e8583a' : '#6a5aa0', blur: 18, fill: true } }).setOrigin(0.5).setDepth(D);
     text(this, W / 2, 265, reason, 24, WASHI).setOrigin(0.5).setDepth(D);
-    text(this, W / 2, 310, `小判 +${reward}（所持 ${save.coins}）`, 28, KIN).setOrigin(0.5).setDepth(D);
+    text(this, W / 2, 304, `小判 +${reward}（所持 ${save.coins}）`, 26, KIN).setOrigin(0.5).setDepth(D);
+    text(this, W / 2, 338, `デッキの妖怪に 経験値 +${exp}`, 22, WASHI).setOrigin(0.5).setDepth(D);
+    // レベルが上がった妖怪
+    ups.slice(0, 5).forEach((u, i) => {
+      const x = W / 2 + (i - (Math.min(5, ups.length) - 1) / 2) * 110;
+      const icon = this.add.image(x, 448, u.k).setDepth(D);
+      icon.setScale(52 / icon.height);
+      this.tweens.add({ targets: icon, y: 440, duration: 350, yoyo: true, repeat: -1, delay: i * 80 });
+      text(this, x, 484, `Lv${u.before}→${u.after}`, 16, KIN, { stroke: '#000000', strokeThickness: 3 }).setOrigin(0.5).setDepth(D);
+    });
+    if (ups.length) brush(this, W / 2, 410, 'レベルアップ！', 22, SHU).setOrigin(0.5).setDepth(D);
     if (newUnit) {
-      const icon = this.add.image(W / 2 - 150, 390, newUnit).setDepth(D);
-      icon.setScale(80 / icon.height);
-      this.tweens.add({ targets: icon, y: 380, duration: 400, yoyo: true, repeat: -1 });
-      text(this, W / 2 - 90, 390, `新しい仲間：${UNITS[newUnit].name}！`, 30, SHU, { fontStyle: 'bold', stroke: '#000000', strokeThickness: 3 }).setOrigin(0, 0.5).setDepth(D);
+      const y = ups.length ? 376 : 390;
+      const icon = this.add.image(W / 2 - 150, y, newUnit).setDepth(D);
+      icon.setScale((ups.length ? 40 : 80) / icon.height);
+      this.tweens.add({ targets: icon, y: y - 8, duration: 400, yoyo: true, repeat: -1 });
+      text(this, W / 2 - 110, y, `新しい仲間：${UNITS[newUnit].name}！`, ups.length ? 22 : 30, SHU, { fontStyle: 'bold', stroke: '#000000', strokeThickness: 3 }).setOrigin(0, 0.5).setDepth(D);
     }
     // ゲームコレクション（mononokatari.com）では、ここで広告をはさむ。ふつうに開いたときは すぐ進む
     const adThen = (name, cb) => { if (this.adWait) return; this.adWait = true; window.PortalAds ? window.PortalAds.breakThen('next', name, cb) : cb(); };
-    button(this, W / 2 - 140, 520, 240, 76, 'もう一度', () => adThen('tenka-again', () => this.scene.restart({ stage: this.stageIndex, deck: this.deck }))).setDepth(D);
-    button(this, W / 2 + 140, 520, 240, 76, 'ステージ選択', () => adThen('tenka-to-menu', () => this.scene.start('menu')), { size: 24 }).setDepth(D);
+    const next = win && BATTLE_STAGES[this.stageIndex + 1] ? this.stageIndex + 1 : null;
+    const bx = next != null ? [-195, 0, 195] : [-140, 140];
+    button(this, W / 2 + bx[0], 540, 180, 70, 'もう一度', () => adThen('tenka-again', () => this.scene.restart({ stage: this.stageIndex, deck: battleDeck(loadSave()) })), { size: 22 }).setDepth(D);
+    if (next != null) button(this, W / 2 + bx[1], 540, 180, 70, 'つぎへ ▶', () => adThen('tenka-again', () => this.scene.restart({ stage: next, deck: battleDeck(loadSave()) })), { size: 22, fill: 0xffd36a }).setDepth(D);
+    button(this, W / 2 + bx[bx.length - 1], 540, 180, 70, '地図へ', () => adThen('tenka-to-menu', () => this.scene.start('menu')), { size: 22 }).setDepth(D);
   }
 
   finishRank(win, reason) {
