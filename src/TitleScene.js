@@ -45,7 +45,12 @@ export class BootScene extends Phaser.Scene {
     ];
     for (const k of sprites) this.load.image(k, `images/sprites/${k}.png`);
     // 城と建物の絵、タイトル
-    for (const k of ['castle_default', 'castle_skin1', 'castle_skin2', 'castle_enemy', 'spring', 'obake', 'kama']) this.load.image(k, `images/sprites/${k}.png`);
+    const art = ['castle_default', 'castle_red', 'castle_skin1', 'castle_skin2', 'castle_enemy', 'kama',
+      'spring', 'spring_e', 'toy', 'hive', 'egg', 'egg_e', 'obake', 'obake_e', 'radio', 'radio_e', 'giant', 'giant_e', 'lamp', 'lamp_e',
+      'car_red', 'car_blue', 'car_green', 'bee', 'chick', 'chick_big', 'lantern', 'hitodama', 'fireball',
+      'flag_white', 'flag_green', 'flag_purple', 'card_unit', 'card_build', 'card_common'];
+    for (const k of art) this.load.image(k, `images/sprites/${k}.png`);
+    this.load.image('field_day', 'images/bg/field_day.jpg');
     this.load.image('title', 'images/sprites/title.jpg');
     for (const [k, file] of Object.entries(BG_FILES)) this.load.image(k, `images/bg/${file}`);
   }

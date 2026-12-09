@@ -3,8 +3,8 @@
 import { sfx } from './sfx.js';
 import { DIST, SPEED, UNIT_SIZE, ENEMY_SPEED } from './data.js';
 
-export const LANE_Y = 592; // 地上の妖怪の足もと
-export const AIR_Y = 430; // 空を飛ぶ妖怪の足もと
+export const LANE_Y = 548; // 地上の妖怪の足もと
+export const AIR_Y = 390; // 空を飛ぶ妖怪の足もと
 
 /** a が b を攻撃できるか：地上の近接は空の相手に届かない */
 export function canHit(a, b) {

@@ -37,9 +37,25 @@ BACKGROUNDS = {"forest_day": "forest_day.png", "forest_dusk": "forest_dusk.png",
 # 城と建物（もうペーパークラフトの絵なので、切り抜いて縮めるだけ）。キー: (images/paper/ のファイル, 高さ)
 #   spring = 妖力ポンプ（中のキーは前の「妖力の泉」のまま）
 ART = {
-    "castle_default": ("castle_default.png", 300), "castle_skin1": ("castle_skin1.png", 300),
+    "castle_default": ("castle_new.png", 300), "castle_skin1": ("castle_skin1.png", 300),
     "castle_skin2": ("castle_skin2.png", 300), "castle_enemy": ("castle_enemy.png", 300),
-    "spring": ("pump.png", 180), "obake": ("obake.png", 180), "kama": ("kama.png", 220),
+    "kama": ("kama.png", 220),
+    # 2026-12-09 SHIN さんの新しい絵（施設は 自陣用 と 敵陣用 _e）
+    "castle_red": ("castle_default.png", 300),  # 前のいつもの城（赤い屋根）はスキンにした
+    "spring": ("pump_new.png", 180), "spring_e": ("pump_enemy.png", 180),
+    "toy": ("toy_new.png", 180), "hive": ("hive_new.png", 180),
+    "egg": ("egg_new.png", 180), "egg_e": ("egg_enemy.png", 180),
+    "obake": ("obake_new.png", 180), "obake_e": ("obake_enemy.png", 180),
+    "radio": ("old_radio.png", 180), "radio_e": ("radio_enemy.png", 180),
+    "giant": ("giant_new.png", 180), "giant_e": ("giant_enemy.png", 180),
+    "lamp": ("lamp_new.png", 180), "lamp_e": ("lamp_enemy.png", 180),
+    # 施設が作るモンスター
+    "car_red": ("car_red.png", 160), "car_blue": ("car_blue.png", 160), "car_green": ("car_green.png", 160),
+    "bee": ("bee.png", 160), "chick": ("chick.png", 160), "chick_big": ("chick_big.png", 180),
+    "lantern": ("lantern.png", 170), "hitodama": ("hitodama.png", 170), "fireball": ("fireball.png", 80),
+    # 旗・カードのわく
+    "flag_white": ("flag_white.png", 170), "flag_green": ("flag_green.png", 170), "flag_purple": ("flag_purple.png", 170),
+    "card_unit": ("card_blue.png", 280), "card_build": ("card_green.png", 280),
 }
 # 仮の絵の色合い（色相を回す度数）
 HUE = {"tomosibi": 35, "magaribi": -25}
@@ -106,6 +122,18 @@ for key, name in BACKGROUNDS.items():
 
 for key, (name, h) in ART.items():
     fit(trim(Image.open(SRC / "paper" / name).convert("RGBA")), h).save(OUT / f"{key}.png", optimize=True)
+
+# 特殊カードのわく（紫）は、青いわくの色を変えて作る
+blue = Image.open(OUT / "card_unit.png")
+alpha = blue.getchannel("A")
+h, sat, v = blue.convert("RGB").convert("HSV").split()
+h = h.point(lambda x: (x + 55 * 255 // 360) % 256)
+purple = Image.merge("HSV", (h, sat, v)).convert("RGB")
+purple.putalpha(alpha)
+purple.save(OUT / "card_common.png", optimize=True)
+
+# 横長の背景（マップ 2560 x 768。緑の地面が y=545 くらい）
+Image.open(SRC / "paper" / "field_wide.png").convert("RGB").resize((2560, 768), Image.LANCZOS).save(BG / "field_day.jpg", quality=86)
 
 # タイトル画面（ゲームの中）と、リンクを貼ったときのサムネイル・スマホ縦向きの画面（ゲームの外）
 wide = Image.open(SRC / "paper" / "title_wide.png").convert("RGB")

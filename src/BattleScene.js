@@ -1,6 +1,6 @@
 import { sfx } from './sfx.js';
 import { W, H, STAGES, stageBg } from './backgrounds.js';
-import { UNITS, ENEMIES, BATTLE_STAGES, RULES, BUILDINGS, COMMON_CARDS, HAND_FROM_DECK, HAND_FROM_COMMON, cardInfo, MONSTERS, AIR_BUILDS, maxLv } from './data.js';
+import { UNITS, ENEMIES, BATTLE_STAGES, RULES, BUILDINGS, COMMON_CARDS, HAND_FROM_DECK, HAND_FROM_COMMON, cardInfo, cardText, MONSTERS, AIR_BUILDS, maxLv } from './data.js';
 import { Unit, LANE_Y, canHit } from './Unit.js';
 import { loadSave, writeSave, addUnit, battleDeck } from './save.js';
 import { text, button, cardIcon, INK } from './ui.js';
@@ -17,10 +17,10 @@ const FLAG_XS = [900, 1280, 1660];
 const SLOT_FRONT = 6;
 const slotPos = (i) => (i < SLOT_FRONT ? { x: 40 + 70 * i, y: LANE_Y + 4, s: 1 } : { x: 75 + 70 * (i - SLOT_FRONT), y: LANE_Y - 44, s: 0.8 });
 // 風船の防衛建築：占領エリアの先端から off だけ後ろに、高さ y で浮かぶ
-const AIR_SLOT = { kama: { off: 50, y: 340 }, ballista: { off: 170, y: 300 }, cannon: { off: 290, y: 262 } };
-const PANEL_Y = 616;
+const AIR_SLOT = { kama: { off: 50, y: 296 }, ballista: { off: 170, y: 256 }, cannon: { off: 290, y: 218 } };
+const PANEL_Y = 572; // ここから下（土のところ）がカード
 const DIST_PX = 0.6; // 仕様書の距離 → 画面の px（data.js の DIST と同じ）
-const TUT_Y = 190; // チュートリアルの吹き出し
+const TUT_Y = 180; // チュートリアルの吹き出し
 const MM = { x: 340, y: 84, w: 600, h: 26 }; // 上の小さい地図
 /** 画面に固定する（スクロールしても動かない UI） */
 const fix = (o) => {
@@ -73,7 +73,6 @@ export class BattleScene extends Phaser.Scene {
     this.nightBg = this.wideBg(stage, true).setAlpha(0);
     this.areaGfx = this.add.graphics().setDepth(2);
     this.cameras.main.setBounds(0, 0, WORLD_W, H);
-    this.makeMonsterTextures();
 
     // 両陣営
     this.sides = {
@@ -110,8 +109,8 @@ export class BattleScene extends Phaser.Scene {
     const D = 600;
     const v0 = this.cardViews[0], v4 = this.cardViews[4];
     const steps = [
-      { r: { x: v0.c.x - v0.w / 2, y: PANEL_Y + 52 - v0.h / 2, w: v4.c.x - v0.c.x + v0.w, h: v0.h }, text: 'カードをタップして、妖怪を召喚したり、建物を建てる' },
-      { r: { x: 20, y: PANEL_Y + 8, w: 144, h: 86 }, text: '妖力（ようりょく）。時間でたまって、カードに使う' },
+      { r: { x: v0.c.x - v0.w / 2, y: v0.c.y - v0.h / 2, w: v4.c.x - v0.c.x + v0.w, h: v0.h }, text: 'カードをタップして、妖怪を召喚したり、建物を建てる' },
+      { r: { x: 18, y: PANEL_Y + 14, w: 154, h: 100 }, text: '妖力（ようりょく）。時間でたまって、カードに使う' },
       { r: { x: MM.x - 8, y: MM.y - 8, w: MM.w + 16, h: MM.h + 16 }, drag: true, text: '画面をドラッグするか、上の地図をタップして、見る場所を変える' },
       { r: { x: W / 2 - 150, y: 8, w: 300, h: 74 }, text: '昼と夜が入れかわる。夜は敵が強くなる！' },
       { r: { x: MM.x + MM.w + 8, y: MM.y - 12, w: 150, h: MM.h + 24 }, text: '敵の城の体力を0にしたら勝ち！' },
@@ -224,27 +223,18 @@ export class BattleScene extends Phaser.Scene {
 
   // ---------- 旗と占領エリア ----------
   makeFlag(x, i) {
-    const g = this.add.graphics().setDepth(8);
-    const label = text(this, x, LANE_Y + 6, `旗${i + 1}`, 16, '#ffffff', { stroke: INK, strokeThickness: 4 }).setOrigin(0.5, 0).setDepth(8);
-    const flag = { x, i, owner: null, g, label, wave: Math.random() * 6 };
+    // 白=だれのものでもない・緑=自陣・紫=敵陣（SHIN さんの旗の絵）
+    const img = this.add.image(x, LANE_Y + 8, 'flag_white').setOrigin(0.5, 1).setDepth(8);
+    img.setScale(130 / img.height);
+    const label = text(this, x, LANE_Y + 6, `旗${i + 1}`, 15, '#ffffff', { stroke: INK, strokeThickness: 4 }).setOrigin(0.5, 0).setDepth(8);
+    this.tweens.add({ targets: img, angle: { from: -2, to: 2 }, duration: 1400 + i * 200, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    const flag = { x, i, owner: null, img, label };
     this.drawFlag(flag);
     return flag;
   }
 
   drawFlag(f) {
-    const g = f.g;
-    const color = f.owner ? COLORS[f.owner] : 0xffffff;
-    const top = LANE_Y - 150;
-    const w = Math.sin(f.wave) * 4;
-    g.clear();
-    g.fillStyle(0xffffff, 1).fillRect(f.x - 5, top - 4, 10, 154);
-    g.fillStyle(0x4a4a48, 1).fillRect(f.x - 3, top, 6, 150);
-    // 紙の旗：白いふち＋色
-    const dir = f.owner === 'enemy' ? -1 : 1;
-    const pts = [[f.x, top], [f.x + dir * 70, top + 24 + w], [f.x, top + 48]];
-    g.fillStyle(0xffffff, 1).fillTriangle(pts[0][0], pts[0][1] - 4, pts[1][0] + dir * 6, pts[1][1], pts[2][0], pts[2][1] + 4);
-    g.fillStyle(color, 1).fillTriangle(...pts.flat());
-    g.lineStyle(2, 0x3a2416, 0.6).strokeTriangle(...pts.flat());
+    f.img.setTexture({ player: 'flag_green', enemy: 'flag_purple' }[f.owner] ?? 'flag_white');
   }
 
   /** 自分の城から、続けて持っている旗までが占領エリア。その先端のx */
@@ -301,14 +291,22 @@ export class BattleScene extends Phaser.Scene {
     g.clear();
     const pf = this.front(this.sides.player);
     const ef = this.front(this.sides.enemy);
-    g.fillStyle(COLORS.player, 0.13).fillRect(PLAYER_CASTLE_X, 160, pf - PLAYER_CASTLE_X, LANE_Y - 150);
-    g.fillStyle(COLORS.enemy, 0.13).fillRect(ef, 160, ENEMY_CASTLE_X - ef, LANE_Y - 150);
+    // 陣地は地面の色で見せる（緑=自陣・紫=敵陣）
+    g.fillStyle(COLORS.player, 0.55).fillRect(PLAYER_CASTLE_X, LANE_Y - 8, pf - PLAYER_CASTLE_X, 16);
+    g.fillStyle(COLORS.enemy, 0.55).fillRect(ef, LANE_Y - 8, ENEMY_CASTLE_X - ef, 16);
     for (const f of this.flags) this.drawFlag(f);
   }
 
   // ---------- 背景・カメラ・小さい地図 ----------
   /** 画面2枚ぶんの背景：同じ絵を左右反転してつなげる（つなぎ目が自然になる） */
   wideBg(stage, mode) {
+    if (stage.key === 'forest' && this.textures.exists('field_day')) {
+      // SHIN さんの横長の背景（マップと同じ長さ）。夕方・夜は色をかぶせる
+      const img = this.add.image(0, 0, 'field_day').setOrigin(0).setDisplaySize(WORLD_W, 768).setDepth(0);
+      if (mode === 'dusk') img.setTint(0xffb08a);
+      else if (mode) img.setTint(0x5a68a8);
+      return img;
+    }
     const a = stageBg(this, stage, mode);
     if (!a) return null;
     const b = stageBg(this, stage, mode);
@@ -386,64 +384,6 @@ export class BattleScene extends Phaser.Scene {
     g.lineStyle(2, 0xffffff, 1).strokeRect(sx(cx), MM.y - 3, (W / WORLD_W) * MM.w, MM.h + 6);
   }
 
-  /** 施設が作るモンスターの仮の絵（紙の切り絵ふう。友達の絵が来たら images に入れて差しかえる） */
-  makeMonsterTextures() {
-    if (this.textures.exists('car')) return;
-    const make = (key, w, h, draw) => {
-      const g = this.add.graphics();
-      draw(g);
-      g.generateTexture(key, w, h);
-      g.destroy();
-    };
-    const PAPER = 0xfffaf0;
-    const LINE = 0x3a2416;
-    // 車（白く描いて、出すときに色をつける）。左向き
-    make('car', 130, 96, (g) => {
-      g.fillStyle(PAPER, 1).fillRoundedRect(4, 18, 122, 62, 18);
-      g.fillStyle(LINE, 1).fillRoundedRect(8, 22, 114, 54, 15);
-      g.fillStyle(0xf2f2f2, 1).fillRoundedRect(11, 25, 108, 48, 13);
-      g.fillStyle(0xdde8f0, 1).fillRoundedRect(26, 30, 30, 18, 5).fillRoundedRect(62, 30, 30, 18, 5);
-      g.fillStyle(LINE, 1).fillCircle(20, 46, 4).fillCircle(32, 46, 4); // 目（前＝左）
-      for (const x of [34, 96]) {
-        g.fillStyle(PAPER, 1).fillCircle(x, 80, 16);
-        g.fillStyle(0x2a2a2a, 1).fillCircle(x, 80, 13);
-        g.fillStyle(0xbbbbbb, 1).fillCircle(x, 80, 5);
-      }
-    });
-    // ハチ
-    make('bee', 110, 96, (g) => {
-      g.fillStyle(PAPER, 1).fillEllipse(70, 22, 44, 36).fillEllipse(56, 56, 92, 62);
-      g.fillStyle(0xdff4ff, 0.95).fillEllipse(70, 22, 36, 28);
-      g.fillStyle(0xf2c14e, 1).fillEllipse(56, 56, 84, 54);
-      g.fillStyle(LINE, 1).fillRect(50, 30, 10, 52).fillRect(72, 34, 10, 44);
-      g.fillStyle(LINE, 1).fillTriangle(98, 56, 110, 52, 98, 62); // 針（後ろ）
-      g.fillStyle(LINE, 1).fillCircle(26, 48, 5);
-      g.lineStyle(3, LINE, 1).lineBetween(20, 34, 12, 20).lineBetween(28, 32, 26, 16);
-    });
-    // ひよこ・変異ひよこ
-    const chick = (key, body, extra) =>
-      make(key, 100, 100, (g) => {
-        g.fillStyle(PAPER, 1).fillCircle(50, 58, 40);
-        g.fillStyle(body, 1).fillCircle(50, 58, 35);
-        g.fillStyle(0xf28c28, 1).fillTriangle(10, 54, 22, 48, 22, 60); // くちばし（左）
-        g.fillStyle(LINE, 1).fillCircle(32, 46, 5);
-        g.fillStyle(0xf28c28, 1).fillRect(40, 92, 6, 8).fillRect(58, 92, 6, 8);
-        extra?.(g);
-      });
-    chick('chick', 0xffe27a);
-    chick('chick_big', 0xf2a03a, (g) => {
-      g.fillStyle(0xd9412b, 1).fillTriangle(40, 22, 50, 6, 58, 24).fillTriangle(54, 22, 66, 8, 70, 26); // とさか
-      g.lineStyle(3, LINE, 1).lineBetween(26, 38, 38, 42); // こわい眉
-    });
-    // ヒトダマ（青い火）
-    make('hitodama', 100, 110, (g) => {
-      g.fillStyle(PAPER, 1).fillCircle(50, 72, 36).fillTriangle(16, 70, 60, 2, 84, 70);
-      g.fillStyle(0x7ac8ff, 1).fillCircle(50, 72, 31).fillTriangle(22, 70, 60, 10, 78, 70);
-      g.fillStyle(0xd8f0ff, 1).fillCircle(50, 78, 16);
-      g.fillStyle(LINE, 1).fillCircle(40, 72, 4).fillCircle(58, 72, 4);
-    });
-  }
-
   // ---------- 建築 ----------
   /** 地上の建物の場所（建てた順に並ぶ） */
   groundSlot(side, key) {
@@ -491,10 +431,12 @@ export class BattleScene extends Phaser.Scene {
     const pos = this.groundSlot(side, key);
     const c = this.add.container(pos.x, pos.y).setDepth(pos.s < 1 ? 4 : 6);
     let h;
-    if (this.textures.exists(key)) {
-      const img = this.add.image(0, 0, key).setOrigin(0.5, 1);
-      img.setScale(((56 + lv * 5) * pos.s) / img.height).setFlipX(side.name === 'enemy');
-      if (side.name === 'enemy') img.setTint(0xe6d8ff);
+    const ekey = `${key}_e`; // 敵陣用の絵があればそれ
+    const tex = side.name === 'enemy' && this.textures.exists(ekey) ? ekey : key;
+    if (this.textures.exists(tex)) {
+      const img = this.add.image(0, 0, tex).setOrigin(0.5, 1);
+      img.setScale(((60 + lv * 5) * pos.s) / img.height).setFlipX(side.name === 'enemy');
+      if (side.name === 'enemy' && tex === key) img.setTint(0xc8b8e0);
       c.add(img);
       h = img.displayHeight;
     } else {
@@ -753,10 +695,10 @@ export class BattleScene extends Phaser.Scene {
     const def = MONSTERS[mon];
     const group = def.capGroup ?? mon;
     if (side.units.filter((u) => u.alive && (u.def.capGroup ?? u.key) === group).length >= def.cap) return;
-    const colors = [0xff6b6b, 0x6bb8ff, 0x7ad07a, 0xffd36a, 0xc08aff, 0xff9a4a];
-    const tint = side.name === 'enemy' ? (mon === 'car' ? 0x9890a8 : 0xc8c0d4) : mon === 'car' ? Phaser.Utils.Array.GetRandom(colors) : null; // 敵は灰色っぽく
+    const tint = side.name === 'enemy' ? 0xb4acc0 : null; // 敵のモンスターは灰色っぽく
     const pos = this.groundSlot(side, building);
-    const u = new Unit(this, mon, def, side.name, pos.x, {
+    const tex = Array.isArray(def.tex) ? Phaser.Utils.Array.GetRandom(def.tex) : def.tex; // 車の色はランダム
+    const u = new Unit(this, mon, { ...def, tex }, side.name, pos.x, {
       flip: side.name === 'player',
       tint,
       boost: perf - 1,
@@ -781,8 +723,9 @@ export class BattleScene extends Phaser.Scene {
     const sy = from.y - 40;
     const ty = (to.y ?? LANE_Y) - 40;
     const dist = Math.hypot(to.x - sx, ty - sy);
-    const b = this.add.circle(sx, sy, 10, 0x7ac8ff).setStrokeStyle(4, 0xd8f0ff).setDepth(150);
-    this.tweens.add({ targets: b, scale: 1.25, duration: 200, yoyo: true, repeat: -1 });
+    const b = this.add.image(sx, sy, 'fireball').setDepth(150);
+    b.setScale(34 / b.height);
+    b.rotation = Math.atan2(ty - sy, to.x - sx) + Math.PI; // 絵は左向きに飛ぶ形
     this.tweens.add({
       targets: b, x: to.x, y: ty, duration: (dist / (speed * DIST_PX)) * 1000,
       onComplete: () => {
@@ -934,22 +877,18 @@ export class BattleScene extends Phaser.Scene {
   makeUI() {
     const D = 300;
     const panel = this.add.graphics().setDepth(D);
-    panel.fillStyle(0x2a1a10, 0.72).fillRect(0, PANEL_Y, W, H - PANEL_Y);
-    panel.lineStyle(4, 0x3a2416).lineBetween(0, PANEL_Y, W, PANEL_Y);
+    panel.fillStyle(0x2a1a10, 0.35).fillRect(0, PANEL_Y, W, H - PANEL_Y);
     fix(panel);
 
     // 妖力
-    this.moneyText = text(this, 92, PANEL_Y + 30, '', 30, '#ffe08a', { stroke: INK, strokeThickness: 6, fontStyle: 'bold' }).setOrigin(0.5).setDepth(D);
-    this.rateText = text(this, 92, PANEL_Y + 82, '', 15, '#ffffff', { stroke: INK, strokeThickness: 4 }).setOrigin(0.5).setDepth(D);
+    this.moneyText = text(this, 95, PANEL_Y + 38, '', 30, '#ffe08a', { stroke: INK, strokeThickness: 6, fontStyle: 'bold' }).setOrigin(0.5).setDepth(D);
+    this.rateText = text(this, 95, PANEL_Y + 100, '', 15, '#ffffff', { stroke: INK, strokeThickness: 4 }).setOrigin(0.5).setDepth(D);
     this.moneyBar = this.add.graphics().setDepth(D); // 次の1がたまるまでのゲージ
 
     // 手札5枚
-    this.cardViews = [0, 1, 2, 3, 4].map((i) => this.makeCardView(i, 278 + i * 166 + (i >= HAND_FROM_DECK ? 14 : 0), PANEL_Y + 52));
-    const labels = [
-      text(this, 278 + 166, PANEL_Y - 2, 'デッキから', 14, '#ffffff', { stroke: INK, strokeThickness: 4 }).setOrigin(0.5, 1).setDepth(D),
-      text(this, 278 + 3.5 * 166 + 14, PANEL_Y - 2, '共通カード', 14, '#ffffff', { stroke: INK, strokeThickness: 4 }).setOrigin(0.5, 1).setDepth(D),
-    ];
-    this.rerollBtn = button(this, 1196, PANEL_Y + 52, 140, 84, '', () => this.reroll(this.sides.player), { size: 18 }).setDepth(D);
+    this.cardViews = [0, 1, 2, 3, 4].map((i) => this.makeCardView(i, 300 + i * 148 + (i >= HAND_FROM_DECK ? 22 : 0), PANEL_Y + 74));
+    const labels = [];
+    this.rerollBtn = button(this, 1180, PANEL_Y + 74, 150, 84, '', () => this.reroll(this.sides.player), { size: 18 }).setDepth(D);
 
     // 上：昼夜・残り時間・速さ・やめる
     this.dayText = text(this, W / 2, 14, '', 26, '#ffffff', { stroke: INK, strokeThickness: 6 }).setOrigin(0.5, 0).setDepth(D);
@@ -958,7 +897,7 @@ export class BattleScene extends Phaser.Scene {
     const help = fix(button(this, 966, 36, 52, 52, '？', () => this.runTour(), { size: 26 }).setDepth(D));
     const quit = button(this, 1200, 36, 130, 52, this.rank ? '降参' : 'やめる', () => (this.rank ? this.finish(false, '降参') : this.scene.start('menu')), { size: 20 }).setDepth(D);
     this.buffText = text(this, 20, 18, '', 20, '#ffffff', { stroke: INK, strokeThickness: 5 }).setDepth(D);
-    this.waitText = text(this, 278 + 2 * 166 + 7, PANEL_Y + 52, '', 28, '#ffffff', { stroke: INK, strokeThickness: 6 }).setOrigin(0.5).setDepth(305);
+    this.waitText = text(this, 300 + 2 * 148 + 11, PANEL_Y + 74, '', 28, '#ffffff', { stroke: INK, strokeThickness: 6 }).setOrigin(0.5).setDepth(305);
     // 上の小さい地図と、両方の城の体力
     this.mmGfx = this.add.graphics().setDepth(D);
     this.myHpText = text(this, MM.x - 16, MM.y + MM.h / 2, '', 20, '#ffffff', { stroke: INK, strokeThickness: 5 }).setOrigin(1, 0.5).setDepth(D);
@@ -969,9 +908,9 @@ export class BattleScene extends Phaser.Scene {
 
   makeCardView(i, x, y) {
     const c = this.add.container(x, y).setDepth(301);
-    const w = 156;
-    const h = 92;
-    const bg = this.add.graphics();
+    const w = 120;
+    const h = 140;
+    const bg = this.add.image(0, 0, 'card_unit').setDisplaySize(w, h);
     const shade = this.add.graphics();
     c.add(bg);
     c.setSize(w, h).setInteractive({ useHandCursor: true });
@@ -986,7 +925,7 @@ export class BattleScene extends Phaser.Scene {
     return view;
   }
 
-  /** 手札の見た目を作り直す */
+  /** 手札の見た目を作り直す（カードのわくは SHIN さんのデザイン：召喚=青・建築=緑・特殊=紫） */
   drawHand(side) {
     if (side.name !== 'player' || !this.cardViews) return;
     if (!side.hand.length) {
@@ -995,12 +934,15 @@ export class BattleScene extends Phaser.Scene {
         v.parts.forEach((p) => p.destroy());
         v.parts = [];
         v.card = null;
-        const { w, h: hh } = v;
-        v.bg.clear();
-        v.bg.fillStyle(0xfffaf0, 0.8).fillRoundedRect(-w / 2 - 4, -hh / 2 - 4, w + 8, hh + 8, 14);
-        v.bg.fillStyle(0x6a4a3a, 1).fillRoundedRect(-w / 2 + 1, -hh / 2 + 1, w - 2, hh - 2, 11);
-        v.bg.lineStyle(2, 0xd9b88a, 0.8).strokeRoundedRect(-w / 2 + 8, -hh / 2 + 8, w - 16, hh - 16, 8);
+        v.bg.setVisible(false);
+        const back = this.add.graphics();
+        back.fillStyle(0xfff4dc, 0.9).fillRoundedRect(-v.w / 2, -v.h / 2, v.w, v.h, 12);
+        back.fillStyle(0x5a3a2a, 1).fillRoundedRect(-v.w / 2 + 5, -v.h / 2 + 5, v.w - 10, v.h - 10, 9);
+        back.lineStyle(2, 0xd9b88a, 0.8).strokeRoundedRect(-v.w / 2 + 12, -v.h / 2 + 12, v.w - 24, v.h - 24, 7);
+        v.c.add(back);
+        v.parts = [back];
         v.shade.clear();
+        fix(v.c);
       }
       return;
     }
@@ -1008,21 +950,16 @@ export class BattleScene extends Phaser.Scene {
       const v = this.cardViews[i];
       v.parts.forEach((p) => p.destroy());
       const card = this.cardState(side, h.key);
-      const fill = { unit: 0xd8e8ff, build: 0xd8f0cc, up: 0xc4e8b4, common: 0xe6d8f6 }[card.kind]; // 召喚=青・建築=緑・特殊=紫
       const { w, h: hh } = v;
-      v.bg.clear();
-      v.bg.fillStyle(0xfffaf0, 1).fillRoundedRect(-w / 2 - 4, -hh / 2 - 4, w + 8, hh + 8, 14);
-      v.bg.fillStyle(0x3a2416, 1).fillRoundedRect(-w / 2 - 1, -hh / 2 - 1, w + 2, hh + 2, 12);
-      v.bg.fillStyle(fill, 1).fillRoundedRect(-w / 2 + 1, -hh / 2 + 1, w - 2, hh - 2, 11);
-      const icon = cardIcon(this, h.key, -44, 2, 62, card);
-      const kind = { unit: '召喚', build: '建築', up: '強化', common: '共通' }[card.kind];
-      const u = card.kind === 'unit' ? UNITS[h.key] : null;
-      const tag = u ? `${u.air ? '空' : '地'}・${{ melee: '近接', mid: '中距離', far: '遠隔' }[u.reach]}` : kind;
-      const name = text(this, 30, -24, card.name, card.name.length > 5 ? 15 : 18, INK, { fontStyle: 'bold' }).setOrigin(0.5);
-      const sub = text(this, 30, 4, tag, 14, '#6a4a36').setOrigin(0.5);
-      const cost = text(this, 30, 28, `妖力 ${card.cost}`, 17, '#7a3a10', { fontStyle: 'bold' }).setOrigin(0.5);
-      v.c.add([icon, name, sub, cost, v.shade]);
-      v.parts = [icon, name, sub, cost];
+      v.bg.setVisible(true).setTexture({ unit: 'card_unit', build: 'card_build', up: 'card_build', common: 'card_common' }[card.kind]).setDisplaySize(w, hh);
+      const icon = cardIcon(this, h.key, 0, -10, 46, card);
+      const cost = text(this, -w / 2 + 0.176 * w, -hh / 2 + 0.152 * hh, `${card.cost}`, 17, '#ffffff', { fontStyle: 'bold' }).setOrigin(0.5);
+      const nm = card.name;
+      const name = text(this, 0.095 * w, -hh / 2 + 0.152 * hh, nm, nm.length > 6 ? 10 : nm.length > 4 ? 12 : 14, '#ffffff', { fontStyle: 'bold' }).setOrigin(0.5);
+      const [role, desc] = card.kind === 'up' ? ['強化', `${BUILDINGS[h.key].name} ${card.note}`] : cardText(h.key);
+      const body = text(this, -w / 2 + 8, hh * 0.165, `【${role}】\n${desc}`, 10, '#ffffff', { wordWrap: { width: w - 14, useAdvancedWrap: true }, lineSpacing: -2 }).setOrigin(0, 0);
+      v.c.add([icon, cost, name, body, v.shade]);
+      v.parts = [icon, cost, name, body];
       v.card = card;
       fix(v.c);
       v.c.setScale(1, 0.01);
@@ -1038,7 +975,7 @@ export class BattleScene extends Phaser.Scene {
       if (!h) continue;
       const card = this.cardState(side, h.key);
       const why = this.cantUse(side, card);
-      if (why) v.shade.fillStyle(0x000000, why === '妖力が足りない' ? 0.4 : 0.6).fillRoundedRect(-v.w / 2, -v.h / 2, v.w, v.h, 11);
+      if (why) v.shade.fillStyle(0x000000, why === '妖力が足りない' ? 0.4 : 0.6).fillRoundedRect(-v.w / 2, -v.h / 2, v.w, v.h, 10);
     }
   }
 
@@ -1126,7 +1063,7 @@ export class BattleScene extends Phaser.Scene {
     this.collected++;
     sfx('orb');
     d.c.disableInteractive();
-    this.tweens.add({ targets: d.c, x: this.cameras.main.scrollX + 92, y: PANEL_Y + 34, scale: 0.4, duration: 400, ease: 'Quad.easeIn', onComplete: () => d.c.destroy() });
+    this.tweens.add({ targets: d.c, x: this.cameras.main.scrollX + 92, y: PANEL_Y + 38, scale: 0.4, duration: 400, ease: 'Quad.easeIn', onComplete: () => d.c.destroy() });
   }
 
   updateDrops(dt) {
@@ -1199,10 +1136,6 @@ export class BattleScene extends Phaser.Scene {
     this.updateHealZones(dt);
     this.checkFlags();
     this.updateDrops(dt);
-    for (const f of this.flags) {
-      f.wave += dt * 4;
-      if (Math.floor(f.wave * 4) !== f.lastWave) (f.lastWave = Math.floor(f.wave * 4)), this.drawFlag(f);
-    }
 
     // 時間切れ
     if (this.elapsed >= this.timeLimit) {
@@ -1367,8 +1300,8 @@ export class BattleScene extends Phaser.Scene {
     this.rateText.setText(`1たまるまで ${(1 / (p.rate ?? RULES.yoryokuRate)).toFixed(1)}秒${this.night ? '🌙' : ''}`);
     const g = this.moneyBar;
     g.clear();
-    g.fillStyle(0x3a2416, 1).fillRoundedRect(20, PANEL_Y + 58, 144, 12, 5);
-    g.fillStyle(0x7ad6ff, 1).fillRoundedRect(22, PANEL_Y + 60, p.money >= max ? 140 : 140 * (p.money % 1), 8, 4);
+    g.fillStyle(0x3a2416, 1).fillRoundedRect(23, PANEL_Y + 70, 144, 12, 5);
+    g.fillStyle(0x7ad6ff, 1).fillRoundedRect(25, PANEL_Y + 72, p.money >= max ? 140 : 140 * (p.money % 1), 8, 4);
     this.waitText.setText(p.hand.length ? '' : `つぎのカード… ${Math.max(0, p.handAt - this.elapsed).toFixed(1)}`);
     const { player: me, enemy: foe } = this.sides;
     this.myHpText.setText(`🏯 ${Math.ceil(me.castle.hp)}`);
@@ -1390,13 +1323,13 @@ export class BattleScene extends Phaser.Scene {
 
   // ---------- チュートリアル ----------
   setupTutorial() {
-    const cardAt = (i) => ({ x: this.cardViews[i].c.x, y: PANEL_Y - 30 });
+    const cardAt = (i) => ({ x: this.cardViews[i].c.x, y: PANEL_Y - 40 });
     const steps = [
       { msg: '下の5枚のカードから1枚えらんで使うよ。\nまずは妖怪を召喚しよう！', at: cardAt(0), force: this.deck.find((k) => UNITS[k]), done: () => this.summoned >= 1 },
       { msg: '使うと、また新しい5枚が出てくる。\n左の3枚はデッキから、右の2枚は共通カード', wait: 7 },
       { msg: '「建築」カードで城の後ろに建物が建つよ。\n🎈風船バリスタを建ててみよう', at: cardAt(0), force: 'ballista', done: () => this.sides.player.lv.ballista >= 1, giveUp: 30 },
       { msg: '建てたカードは「強化」カードに変わるよ', wait: 6 },
-      { msg: '旗を通ると、そこまでが自分の陣地（青）。\n陣地の中では妖怪が速く動ける！', at: { x: FLAG_XS[0], y: LANE_Y - 190, world: true }, wait: 8 },
+      { msg: '旗を通ると、そこまでが自分の陣地（緑）。\n陣地の中では妖怪が速く動ける！', at: { x: FLAG_XS[0], y: LANE_Y - 170, world: true }, wait: 8 },
       { msg: 'マップは横に長いよ。画面をドラッグするか、\n上の小さい地図をタップして見る場所を変えよう', at: { x: MM.x + MM.w / 2, y: MM.y + 70, up: true }, wait: 9 },
       { msg: '敵を倒すと妖力が落ちる。\nタップして拾おう！', done: () => this.collected >= 1, giveUp: 30, pointDrop: true },
       { msg: '空を飛ぶ敵には、地上の近くで戦う妖怪は\n攻撃できない。空の妖怪・遠距離・バリスタで！', wait: 9 },
