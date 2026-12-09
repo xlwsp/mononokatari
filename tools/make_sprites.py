@@ -38,7 +38,7 @@ BACKGROUNDS = {"forest_day": "forest_day.png", "forest_dusk": "forest_dusk.png",
 #   spring = 妖力ポンプ（中のキーは前の「妖力の泉」のまま）
 ART = {
     "castle_default": ("castle_new.png", 300), "castle_skin1": ("castle_skin1.png", 300),
-    "castle_skin2": ("castle_skin2.png", 300), "castle_enemy": ("castle_enemy.png", 300),
+    "castle_skin2": ("castle_skin2.png", 300), "castle_enemy": ("castle_enemy_new.png", 300),
     "kama": ("kama.png", 220),
     # 2026-12-09 SHIN さんの新しい絵（施設は 自陣用 と 敵陣用 _e）
     "castle_red": ("castle_default.png", 300),  # 前のいつもの城（赤い屋根）はスキンにした
