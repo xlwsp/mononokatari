@@ -91,11 +91,11 @@ export const ENEMIES = {
 // builds: 百鬼夜行も施設を建てる（at 秒に key を建てる。同じ key をもう一度書くと強化）
 export const BATTLE_STAGES = [
   {
-    name: '都のはずれ', area: '京都府', bg: 'forest', baseHp: 9000, reward: 50, tutorial: true, unlock: 'rangyo',
+    name: 'はじめての戦い', area: '京のはずれ', bg: 'forest', baseHp: 9000, reward: 50, tutorial: true, unlock: 'rangyo',
     spawns: [{ key: 'kasa', start: 10, every: 12 }, { key: 'zako_ghost', start: 50, every: 18 }],
   },
   {
-    name: '鹿のすむ森', area: '奈良県', bg: 'forest', baseHp: 21000, power: 1.6, reward: 150, unlock: 'maimai',
+    name: '鎮守の森', area: '嵯峨野', bg: 'forest', baseHp: 21000, power: 1.6, reward: 150, unlock: 'maimai',
     spawns: [
       { key: 'zako_ghost', start: 3, every: 6 },
       { key: 'zako_lantern', start: 15, every: 10 },
@@ -106,7 +106,7 @@ export const BATTLE_STAGES = [
     builds: [{ key: 'egg', at: 60 }, { key: 'egg', at: 180 }],
   },
   {
-    name: '水の都', area: '大阪府', bg: 'riverside', baseHp: 30000, power: 1.6, pace: 0.75, reward: 250, unlock: 'gekomaru',
+    name: '川辺の村', area: '宇治', bg: 'riverside', baseHp: 30000, power: 1.6, pace: 0.75, reward: 250, unlock: 'gekomaru',
     spawns: [
       { key: 'zako_ghost', start: 3, every: 7 },
       { key: 'zako_lantern', start: 10, every: 11 },
@@ -118,7 +118,7 @@ export const BATTLE_STAGES = [
     builds: [{ key: 'toy', at: 60 }, { key: 'hive', at: 140 }, { key: 'toy', at: 220 }],
   },
   {
-    name: '高野山の山寺', area: '和歌山県', bg: 'temple', baseHp: 36000, power: 1.6, pace: 0.75, reward: 400, unlock: 'tomosibi',
+    name: '山寺', area: '比叡山', bg: 'temple', baseHp: 36000, power: 1.6, pace: 0.75, reward: 400, unlock: 'tomosibi',
     spawns: [
       { key: 'zako_lantern', start: 3, every: 7 },
       { key: 'oni_mask', start: 15, every: 15 },
@@ -130,74 +130,160 @@ export const BATTLE_STAGES = [
     boss: 'boss3', bossAt: 0.5,
     builds: [{ key: 'hive', at: 80 }, { key: 'obake', at: 140 }, { key: 'radio', at: 190 }, { key: 'lamp', at: 230 }, { key: 'obake', at: 280 }],
   },
-  // ---- ここから先（2026-12-09 追加）：日本を旅する。だんだん強くなるので、妖怪のレベルを上げてから ----
+  // ---- ここから先（2026-12-09 追加）：平安の都のまわり。だんだん強くなるので、妖怪のレベルを上げてから ----
   {
-    name: '讃岐の竹林', area: '香川県', bg: 'bamboo', baseHp: 40000, power: 1.7, pace: 0.75, reward: 450, unlock: 'kohaku',
+    name: '竹林の古道', area: '嵐山', bg: 'bamboo', baseHp: 40000, power: 1.7, pace: 0.75, reward: 450, unlock: 'kohaku',
     spawns: [{ key: 'kasa', start: 3, every: 8 }, { key: 'fox', start: 12, every: 14 }, { key: 'zako_ghost', start: 20, every: 9 }, { key: 'tanuki', start: 45, every: 28 }, { key: 'red_oni', start: 110, every: 50 }],
     boss: 'boss2', bossAt: 0.5,
     builds: [{ key: 'toy', at: 50 }, { key: 'egg', at: 110 }, { key: 'toy', at: 170 }, { key: 'radio', at: 230 }],
   },
   {
-    name: 'おどる夜祭り', area: '徳島県', bg: 'festival', baseHp: 44000, power: 1.8, pace: 0.74, reward: 500, unlock: 'kuroro',
+    name: '夜祭りの宿場', area: '奈良', bg: 'festival', baseHp: 44000, power: 1.8, pace: 0.74, reward: 500, unlock: 'kuroro',
     spawns: [{ key: 'zako_lantern', start: 3, every: 6 }, { key: 'zako_ghost', start: 8, every: 8 }, { key: 'oni_mask', start: 20, every: 14 }, { key: 'kasa', start: 35, every: 16 }, { key: 'big_tanuki', start: 120, every: 55 }],
     boss: 'boss1', bossAt: 0.5,
     builds: [{ key: 'obake', at: 50 }, { key: 'lamp', at: 100 }, { key: 'hive', at: 150 }, { key: 'obake', at: 210 }],
   },
   {
-    name: '霧の宮島', area: '広島県', bg: 'riverside', baseHp: 48000, power: 1.95, pace: 0.72, reward: 550, unlock: 'komori',
+    name: '霧の湖', area: '近江', bg: 'riverside', baseHp: 48000, power: 1.95, pace: 0.72, reward: 550, unlock: 'komori',
     spawns: [{ key: 'zako_ghost', start: 3, every: 6 }, { key: 'fox', start: 10, every: 12 }, { key: 'tanuki', start: 30, every: 22 }, { key: 'zako_lantern', start: 40, every: 10 }, { key: 'red_oni', start: 90, every: 45 }],
     boss: 'boss2', bossAt: 0.55,
     builds: [{ key: 'hive', at: 40 }, { key: 'hive', at: 120 }, { key: 'giant', at: 160 }, { key: 'toy', at: 200 }],
   },
   {
-    name: '出雲の大社', area: '島根県', bg: 'temple', baseHp: 52000, power: 2.1, pace: 0.7, reward: 600, unlock: 'uroko',
+    name: '鬼ヶ岳', area: '大江山', bg: 'temple', baseHp: 52000, power: 2.1, pace: 0.7, reward: 600, unlock: 'uroko',
     spawns: [{ key: 'oni_mask', start: 3, every: 9 }, { key: 'red_oni', start: 30, every: 30 }, { key: 'kasa', start: 15, every: 12 }, { key: 'big_tanuki', start: 80, every: 45 }, { key: 'fox', start: 50, every: 20 }],
     boss: 'boss3', bossAt: 0.55,
     builds: [{ key: 'radio', at: 40 }, { key: 'toy', at: 80 }, { key: 'radio', at: 130 }, { key: 'giant', at: 180 }, { key: 'toy', at: 230 }],
   },
   {
-    name: '天神さまの竹やぶ', area: '福岡県', bg: 'bamboo', baseHp: 56000, power: 2.25, pace: 0.68, reward: 650, unlock: 'sinonome',
+    name: '狐の竹やぶ', area: '伏見', bg: 'bamboo', baseHp: 56000, power: 2.25, pace: 0.68, reward: 650, unlock: 'sinonome',
     spawns: [{ key: 'fox', start: 3, every: 7 }, { key: 'kasa', start: 10, every: 10 }, { key: 'zako_ghost', start: 18, every: 8 }, { key: 'tanuki', start: 40, every: 24 }, { key: 'big_tanuki', start: 100, every: 45 }],
     boss: 'boss2', bossAt: 0.6,
     builds: [{ key: 'egg', at: 30 }, { key: 'hive', at: 80 }, { key: 'egg', at: 130 }, { key: 'lamp', at: 170 }, { key: 'giant', at: 220 }],
   },
   {
-    name: 'ランタンの港', area: '長崎県', bg: 'festival', baseHp: 60000, power: 2.3, pace: 0.7, reward: 700, unlock: 'nejimaru',
+    name: '百鬼の祭', area: '祇園', bg: 'festival', baseHp: 60000, power: 2.3, pace: 0.7, reward: 700, unlock: 'nejimaru',
     spawns: [{ key: 'zako_lantern', start: 3, every: 5 }, { key: 'oni_mask', start: 10, every: 10 }, { key: 'red_oni', start: 40, every: 32 }, { key: 'zako_ghost', start: 15, every: 7 }, { key: 'big_tanuki', start: 90, every: 40 }],
     boss: 'boss1', bossAt: 0.6,
     builds: [{ key: 'obake', at: 30 }, { key: 'lamp', at: 70 }, { key: 'obake', at: 120 }, { key: 'radio', at: 160 }, { key: 'obake', at: 210 }],
   },
   {
-    name: '屋久島の森', area: '鹿児島県', bg: 'forest', baseHp: 65000, power: 2.4, pace: 0.7, reward: 800,
+    name: '大社の森', area: '出雲', bg: 'forest', baseHp: 65000, power: 2.4, pace: 0.7, reward: 800,
     spawns: [{ key: 'zako_ghost', start: 18, every: 5 }, { key: 'oni_mask', start: 23, every: 9 }, { key: 'fox', start: 30, every: 12 }, { key: 'tanuki', start: 45, every: 20 }, { key: 'red_oni', start: 75, every: 30 }, { key: 'big_tanuki', start: 105, every: 38 }],
     boss: 'boss3', bossAt: 0.6,
     builds: [{ key: 'toy', at: 30 }, { key: 'hive', at: 60 }, { key: 'radio', at: 100 }, { key: 'giant', at: 140 }, { key: 'toy', at: 180 }, { key: 'radio', at: 220 }],
   },
   {
-    name: '南の島の城門', area: '沖縄県', bg: 'temple', baseHp: 72000, power: 2.5, pace: 0.72, reward: 1200, chapterBoss: true,
+    name: '羅城門', area: '平安京', bg: 'temple', baseHp: 72000, power: 2.5, pace: 0.72, reward: 1200, chapterBoss: true,
     spawns: [{ key: 'oni_mask', start: 18, every: 7 }, { key: 'zako_lantern', start: 20, every: 6 }, { key: 'red_oni', start: 40, every: 25 }, { key: 'fox', start: 27, every: 11 }, { key: 'big_tanuki', start: 75, every: 32 }, { key: 'kasa', start: 35, every: 12 }],
     boss: 'boss3', bossAt: 0.7,
     builds: [{ key: 'obake', at: 25 }, { key: 'egg', at: 50 }, { key: 'radio', at: 80 }, { key: 'lamp', at: 110 }, { key: 'giant', at: 150 }, { key: 'obake', at: 190 }, { key: 'radio', at: 230 }],
   },
 ];
-for (const [i, sd] of BATTLE_STAGES.entries()) sd.exp ??= 60 + i * 30; // クリアしたときにデッキの妖怪がもらう経験値
-
-// 章。百鬼夜行を追いかけて、日本 → 世界 → 宇宙へと旅をする。stages は BATTLE_STAGES の番号
-export const CHAPTERS = [
-  { name: '第一章　西日本編', story: '京都からにげた百鬼夜行を追って、西へ南へ。めざすは沖縄！', stages: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
-  { name: '第二章　東日本編', story: '百鬼夜行の親玉は東へ。名古屋・東京をぬけて北海道へ！', soon: true, places: '愛知県 → 静岡県 → 東京都 → 宮城県 → 青森県 → 北海道' },
-  { name: '第三章　世界編', story: '海をこえた百鬼夜行。世界中の妖怪たちとの戦いが始まる！', soon: true, places: '中国 → インド → エジプト → イタリア → イギリス → アメリカ' },
-  { name: '第四章　宇宙編', story: 'ついに百鬼夜行は空のかなたへ。月、そして星の海へ！', soon: true, places: '月 → 火星 → 土星の輪 → 星の海 → 百鬼夜行の母星' },
-];
-
 // ---------- 妖怪のレベル ----------
 // ストーリーをクリアすると、デッキに入れていた妖怪が経験値をもらう。レベルが上がると体力・攻撃が上がる
 // 進化は Lv.EVO_LEVEL から（小判も使う）。進化してもレベルはそのまま
-export const MAX_LEVEL = 20;
+export const MAX_LEVEL = 50;
 export const EVO_LEVEL = 10;
 export const LEVEL_BONUS = 0.08; // 1レベルごとに体力・攻撃 +8%
 export const expToNext = (lv) => 40 + lv * 30; // その レベル → 次 に必要な経験値
 export const levelPower = (lv) => 1 + (Math.max(1, lv) - 1) * LEVEL_BONUS;
+
+// ---------- 第二章から最終章：時代をめぐる旅 ----------
+// 百鬼夜行の親玉が「時のすきま」からにげて、いろいろな時代にあらわれる。平安 → 戦国 → 江戸 → 明治・大正 → 現代 → 未来 → あの世
+// 1章12ステージ。敵の強さは「おすすめレベル」から決める（そのレベルの妖怪で、時間ぎりぎりに勝てるくらい）
+// mood: 背景にかぶせる色（時代の空気。専用の背景の絵ができるまでのかわり）
+const ERA = {
+  sengoku: { mood: [0x8a3a1a, 0.16], weak: ['zako_ghost', 'kasa'], mid: ['oni_mask', 'fox'], bosses: ['boss3', 'boss2', 'boss1'] },
+  edo: { mood: [0x3a2a6a, 0.14], weak: ['zako_lantern', 'kasa'], mid: ['fox', 'tanuki'], bosses: ['boss1', 'boss2', 'boss3'] },
+  meiji: { mood: [0x9a7040, 0.22], weak: ['zako_lantern', 'zako_ghost'], mid: ['tanuki', 'oni_mask'], bosses: ['boss2', 'boss1', 'boss3'] },
+  gendai: { mood: [0x405070, 0.26], weak: ['zako_ghost', 'zako_lantern'], mid: ['fox', 'oni_mask'], bosses: ['boss1', 'boss3', 'boss2'] },
+  mirai: { mood: [0x2080c0, 0.28], weak: ['kasa', 'zako_lantern'], mid: ['oni_mask', 'tanuki'], bosses: ['boss3', 'boss2', 'boss1'] },
+  jigoku: { mood: [0xa01828, 0.3], weak: ['zako_ghost', 'kasa'], mid: ['oni_mask', 'fox'], bosses: ['boss3', 'boss1', 'boss2'] },
+  gokuraku: { mood: [0xffd070, 0.22], weak: ['zako_lantern', 'kasa'], mid: ['fox', 'tanuki'], bosses: ['boss2', 'boss3', 'boss1'] },
+};
+// [ステージの名前, 場所, 背景, 時代]
+const ERA_STAGES = [
+  // 第二章 戦国編
+  ['落ち武者の道', '桶狭間', 'forest', 'sengoku'], ['霧の陣', '川中島', 'riverside', 'sengoku'], ['山城の石垣', '岐阜城', 'temple', 'sengoku'],
+  ['竹の柵', '長篠', 'bamboo', 'sengoku'], ['陣中の夜祭り', '小田原', 'festival', 'sengoku'], ['水攻めの城', '備中高松', 'riverside', 'sengoku'],
+  ['忍びの里', '伊賀', 'bamboo', 'sengoku'], ['燃える寺', '本能寺', 'temple', 'sengoku'], ['鉄砲の町', '堺', 'festival', 'sengoku'],
+  ['天下分け目の野', '関ヶ原', 'forest', 'sengoku'], ['大坂の堀', '大坂', 'riverside', 'sengoku'], ['天下統一の天守閣', '江戸城', 'temple', 'sengoku'],
+  // 第三章 江戸編
+  ['にぎわう橋のたもと', '日本橋', 'festival', 'edo'], ['松並木の街道', '東海道', 'forest', 'edo'], ['山の関所', '箱根', 'temple', 'edo'],
+  ['花火の川', '隅田川', 'riverside', 'edo'], ['長屋の路地', '深川', 'bamboo', 'edo'], ['皿屋敷の井戸', '番町', 'temple', 'edo'],
+  ['怪談の夜', '四谷', 'forest', 'edo'], ['七不思議の堀', '本所', 'riverside', 'edo'], ['宿場のにぎわい', '品川', 'festival', 'edo'],
+  ['見世物小屋', '両国', 'festival', 'edo'], ['杉並木の参道', '日光', 'bamboo', 'edo'], ['百鬼の城下町', '江戸城下', 'temple', 'edo'],
+  // 第四章 明治・大正編
+  ['港の赤レンガ', '横浜', 'riverside', 'meiji'], ['汽笛の駅', '新橋', 'festival', 'meiji'], ['ガス灯の大通り', '銀座', 'festival', 'meiji'],
+  ['製糸場の夜', '富岡', 'temple', 'meiji'], ['異人館の坂', '神戸', 'bamboo', 'meiji'], ['霧の港町', '函館', 'riverside', 'meiji'],
+  ['森の別荘', '軽井沢', 'forest', 'meiji'], ['峠の機関車', '碓氷峠', 'forest', 'meiji'], ['舞踏会の館', '鹿鳴館', 'festival', 'meiji'],
+  ['十二階の塔', '浅草', 'temple', 'meiji'], ['路面電車の町', '大阪', 'riverside', 'meiji'], ['帝都の大時計', '帝都', 'temple', 'meiji'],
+  // 第五章 現代編
+  ['放課後の学校', '学校', 'forest', 'gendai'], ['夜のトンネル', '山の国道', 'bamboo', 'gendai'], ['駅前の商店街', '商店街', 'festival', 'gendai'],
+  ['ビルの屋上', 'オフィス街', 'temple', 'gendai'], ['河川敷の花火大会', '河川敷', 'riverside', 'gendai'], ['深夜のコンビニ', '国道ぞい', 'festival', 'gendai'],
+  ['古い病院', '丘の上', 'temple', 'gendai'], ['遊園地の観覧車', '遊園地', 'festival', 'gendai'], ['地下鉄の終点', '地下鉄', 'bamboo', 'gendai'],
+  ['ダムの湖', '山のダム', 'riverside', 'gendai'], ['電波塔のてっぺん', '電波塔', 'forest', 'gendai'], ['大都会の交差点', '大都会', 'temple', 'gendai'],
+  // 第六章 未来編
+  ['空中都市の入り口', '空中都市', 'forest', 'mirai'], ['リニアの線路', 'リニア線', 'bamboo', 'mirai'], ['ロボット工場', '工場地帯', 'temple', 'mirai'],
+  ['ホログラムの祭り', 'ネオン街', 'festival', 'mirai'], ['海底トンネル', '海底都市', 'riverside', 'mirai'], ['植物ドーム', '緑のドーム', 'bamboo', 'mirai'],
+  ['電脳の神社', '電脳神社', 'temple', 'mirai'], ['雲の上の発電所', '雲の発電所', 'riverside', 'mirai'], ['時計じかけの森', '機械の森', 'forest', 'mirai'],
+  ['ネオンの夜市', '夜市', 'festival', 'mirai'], ['AIの迷宮', '電脳迷宮', 'bamboo', 'mirai'], ['時のすきまの門', '時の門', 'temple', 'mirai'],
+  // 最終章 あの世編
+  ['三途の川', '三途の川', 'riverside', 'jigoku'], ['石つみの河原', '賽の河原', 'forest', 'jigoku'], ['閻魔さまの裁き', '閻魔の庁', 'temple', 'jigoku'],
+  ['針の山', '針の山', 'bamboo', 'jigoku'], ['血の池', '血の池', 'riverside', 'jigoku'], ['火の車の道', '火の車', 'festival', 'jigoku'],
+  ['鬼の牢屋', '地獄の底', 'temple', 'jigoku'], ['蓮の池', '極楽', 'riverside', 'gokuraku'], ['天女の竹林', '天女の里', 'bamboo', 'gokuraku'],
+  ['雲の楼閣', '天界', 'temple', 'gokuraku'], ['黄泉の森', '黄泉の国', 'forest', 'jigoku'], ['百鬼夜行の親玉', '黄泉のいちばん奥', 'temple', 'jigoku'],
+];
+// 百鬼夜行が建てる施設（第一章の後半と同じくらい）
+const ERA_BUILDS = [
+  [{ key: 'toy', at: 40 }, { key: 'hive', at: 90 }, { key: 'radio', at: 140 }, { key: 'giant', at: 190 }, { key: 'toy', at: 240 }],
+  [{ key: 'obake', at: 40 }, { key: 'lamp', at: 90 }, { key: 'hive', at: 140 }, { key: 'obake', at: 200 }],
+  [{ key: 'egg', at: 35 }, { key: 'hive', at: 80 }, { key: 'egg', at: 130 }, { key: 'lamp', at: 170 }, { key: 'giant', at: 220 }],
+  [{ key: 'radio', at: 40 }, { key: 'toy', at: 80 }, { key: 'radio', at: 130 }, { key: 'giant', at: 180 }, { key: 'toy', at: 230 }],
+];
+/** おすすめのレベル：第一章は 1〜15、そのあと1ステージで +0.5（最大50） */
+export const recLevelOf = (i) => (i < 12 ? Math.max(1, Math.round(1 + i * 1.3)) : Math.min(MAX_LEVEL, Math.round(15 + (i - 11) * 0.5)));
+ERA_STAGES.forEach(([name, area, bg, era], j) => {
+  const i = 12 + j;
+  const k = j % 12; // 章の中で何番目か
+  const E = ERA[era];
+  const lp = levelPower(recLevelOf(i));
+  const last = k === 11;
+  const w = (n) => E.weak[(k + n) % 2];
+  const m = (n) => E.mid[(k + n) % 2];
+  BATTLE_STAGES.push({
+    name, area, bg, mood: E.mood,
+    baseHp: Math.round((34000 * lp * (last ? 1.15 : 1)) / 1000) * 1000,
+    power: Math.round(1.18 * lp * (last ? 1.05 : 1) * 100) / 100,
+    pace: last ? 0.7 : 0.72,
+    reward: last ? 2000 + j * 40 : 800 + j * 20,
+    chapterBoss: last || undefined,
+    spawns: [
+      { key: w(0), start: 12, every: 6 },
+      { key: w(1), start: 18, every: 8 },
+      { key: m(0), start: 25, every: 11 },
+      { key: m(1), start: 40, every: 18 },
+      { key: 'red_oni', start: 75, every: 32 - (k % 3) * 2 },
+      { key: 'big_tanuki', start: 105, every: 42 - (k % 4) * 2 },
+    ],
+    boss: E.bosses[k % 3], bossAt: last ? 0.7 : 0.6,
+    builds: ERA_BUILDS[(j + Math.floor(j / 12)) % ERA_BUILDS.length],
+  });
+});
+for (const [i, sd] of BATTLE_STAGES.entries()) sd.exp ??= 60 + i * 30; // クリアしたときにデッキの妖怪がもらう経験値
+
+// 章。百鬼夜行の親玉を追って、時代をめぐる。stages は BATTLE_STAGES の番号
+const CH = [
+  ['第一章　平安編', '京の都にあらわれた百鬼夜行。都のまわりから追いはらおう！'],
+  ['第二章　戦国編', '時のすきまをぬけると、そこは戦の世。百鬼夜行が合戦にまぎれこんでいる！'],
+  ['第三章　江戸編', '天下が治まった江戸の町。夜な夜な百鬼夜行が町をねり歩く…'],
+  ['第四章　明治・大正編', 'ガス灯がともり、汽車が走る新しい時代。妖怪たちもびっくり！'],
+  ['第五章　現代編', 'ビルがならぶ今の町。百鬼夜行は学校やトンネルにもひそんでいる！'],
+  ['第六章　未来編', '空飛ぶ町と機械の時代。百鬼夜行の親玉が「時の門」をあけようとしている！'],
+  ['最終章　あの世編', '親玉はあの世へにげこんだ。三途の川をわたり、最後の戦いへ！'],
+];
+export const CHAPTERS = CH.map(([name, story], c) => ({ name, story, stages: Array.from({ length: 12 }, (_, k) => c * 12 + k) }));
 
 // 最初からいる仲間。ほかはステージクリア（BATTLE_STAGES の unlock）か小判で仲間にする
 export const STARTER_UNITS = ['kodama', 'suzune', 'hakua'];

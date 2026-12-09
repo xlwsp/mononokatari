@@ -1,5 +1,5 @@
 import { W, H } from './backgrounds.js';
-import { UNITS, ENEMIES, BATTLE_STAGES, TITLE, SUBTITLE, CASTLE_SKINS, CHAPTERS } from './data.js';
+import { UNITS, ENEMIES, BATTLE_STAGES, TITLE, SUBTITLE, CASTLE_SKINS, CHAPTERS, recLevelOf } from './data.js';
 import { loadSave, writeSave, exportCode, importCode, resetSave, battleDeck, unitLevel } from './save.js';
 import { text, brush, button, panel, drawLacquer, WASHI, KIN, SHU } from './ui.js';
 import { RANK_UNLOCK_STAGE, tierOf } from './rank.js';
@@ -11,7 +11,7 @@ const NODE_POS = [
   [1170, 330], [1010, 440], [830, 405], [650, 440], [470, 405], [270, 430],
 ];
 /** おすすめのレベル（だいたい） */
-export const recLevel = (i) => Math.max(1, Math.round(1 + i * 1.3));
+export const recLevel = recLevelOf;
 
 export class MenuScene extends Phaser.Scene {
   constructor() {
@@ -22,6 +22,9 @@ export class MenuScene extends Phaser.Scene {
     // 前に開いたときの部品の残りを消す（残っていると、メニューに戻ったときに止まる）
     Object.assign(this, { castleImg: null, skinBtn: null, skinShow: null, skinAsk: null, saveMsg: null, info: null, chapter: 0 });
     this.save = loadSave();
+    // 地図は、つぎに遊ぶステージの章から見せる
+    const nextI = BATTLE_STAGES.findIndex((_, i) => !this.save.cleared.includes(i));
+    this.chapter = Math.max(0, CHAPTERS.findIndex((c) => c.stages.includes(nextI < 0 ? BATTLE_STAGES.length - 1 : nextI)));
     if (this.textures.exists('field_day')) this.add.image(0, 0, 'field_day').setOrigin(0).setDisplaySize(W * 2, 768);
     this.add.rectangle(W / 2, H / 2, W, H, 0x0e0a1f, 0.5); // 墨夜の色をうすくかぶせる
 
@@ -105,7 +108,7 @@ export class MenuScene extends Phaser.Scene {
       ng.lineStyle(3, unlocked ? 0xd9b45a : 0x6a6470, 1).strokeCircle(0, 0, r);
       ng.lineStyle(1, 0xd9b45a, 0.5).strokeCircle(0, 0, r - 5);
       c.add(ng);
-      c.add(brush(this, 0, -2, unlocked ? `${i + 1}` : '🔒', big ? 30 : 24, unlocked ? KIN : '#9a94a0').setOrigin(0.5));
+      c.add(brush(this, 0, -2, unlocked ? `${k + 1}` : '🔒', big ? 30 : 24, unlocked ? KIN : '#9a94a0').setOrigin(0.5));
       if (done) c.add(text(this, r - 6, -r + 4, '★', 22, '#ffd36a', { stroke: '#000000', strokeThickness: 3 }).setOrigin(0.5));
       if (sd.boss) c.add(text(this, -r + 4, -r + 6, big ? '👹' : '💀', big ? 22 : 16).setOrigin(0.5));
       c.add(text(this, 0, r + 14, sd.area ?? '', 16, unlocked ? WASHI : '#9a94a0', { stroke: '#000000', strokeThickness: 3 }).setOrigin(0.5));
@@ -136,7 +139,7 @@ export class MenuScene extends Phaser.Scene {
     const py = 90;
     add(panel(this, px, py, 720, 520));
     add(this.add.zone(W / 2, py + 260, 720, 520).setInteractive()); // 板の上を押しても閉じない
-    add(text(this, W / 2, py + 34, `${i + 1}．${sd.area ?? ''}`, 18, '#d8c8a8').setOrigin(0.5));
+    add(text(this, W / 2, py + 34, `${CHAPTERS.find((c) => c.stages.includes(i))?.name.replace('　', ' ') ?? ''}　${(i % 12) + 1}．${sd.area ?? ''}`, 18, '#d8c8a8').setOrigin(0.5));
     add(brush(this, W / 2, py + 72, sd.name, 40, KIN).setOrigin(0.5));
     // 出てくる敵
     add(text(this, px + 40, py + 120, '出てくる百鬼夜行', 18, WASHI));

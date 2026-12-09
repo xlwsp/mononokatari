@@ -1,6 +1,6 @@
 import { sfx } from './sfx.js';
 import { W, H, STAGES, stageBg } from './backgrounds.js';
-import { UNITS, ENEMIES, BATTLE_STAGES, RULES, BUILDINGS, COMMON_CARDS, HAND_FROM_DECK, HAND_FROM_COMMON, cardInfo, cardText, MONSTERS, AIR_BUILDS, maxLv, levelPower, MAX_LEVEL, expToNext } from './data.js';
+import { UNITS, ENEMIES, BATTLE_STAGES, RULES, BUILDINGS, COMMON_CARDS, HAND_FROM_DECK, HAND_FROM_COMMON, cardInfo, cardText, MONSTERS, AIR_BUILDS, maxLv, levelPower, MAX_LEVEL, expToNext, CHAPTERS } from './data.js';
 import { Unit, LANE_Y, canHit } from './Unit.js';
 import { loadSave, writeSave, addUnit, battleDeck, battleLevels, addExp, unitLevel } from './save.js';
 import { text, brush, button, cardIcon, panel, drawLacquer, INK, WASHI, KIN, SHU } from './ui.js';
@@ -76,12 +76,16 @@ export class BattleScene extends Phaser.Scene {
     this.dayBg = this.wideBg(stage, false);
     this.duskBg = this.wideBg(stage, 'dusk')?.setAlpha(0);
     this.nightBg = this.wideBg(stage, true).setAlpha(0);
+    if (sd.mood) this.add.rectangle(0, 0, WORLD_W, 768, sd.mood[0], sd.mood[1]).setOrigin(0).setDepth(1); // 時代の空気（色をかぶせる）
     this.areaGfx = this.add.graphics().setDepth(2);
     this.cameras.main.setBounds(0, 0, WORLD_W, H);
 
+    // ストーリーでは、デッキの妖怪のレベル（平均）で 城・建物・モンスターも強くなる（先の時代の敵に負けないように）
+    const lvs = this.deck.filter((k) => UNITS[k]).map((k) => this.levels[k] ?? 1);
+    this.myPower = this.rank || !lvs.length ? 1 : levelPower(lvs.reduce((a, b) => a + b, 0) / lvs.length);
     // 両陣営
     this.sides = {
-      player: this.makeSide('player', PLAYER_CASTLE_X, RULES.playerBaseHp, this.deck),
+      player: this.makeSide('player', PLAYER_CASTLE_X, Math.round(RULES.playerBaseHp * this.myPower), this.deck),
       enemy: this.makeSide('enemy', ENEMY_CASTLE_X, sd.baseHp, this.rank ? this.rank.team : null),
     };
     this.sides.player.ai = this.auto ? { think: 1, skill: 0.8, wait: 0 } : null;
@@ -595,7 +599,7 @@ export class BattleScene extends Phaser.Scene {
     const foe = this.other(side);
     const ahead = (o) => (o.x - b.x) * b.dir;
     const castleIn = ahead(foe.castle) - foe.castle.halfW <= st.range;
-    const power = 1 + side.atkBuff;
+    const power = (1 + side.atkBuff) * (side.name === 'player' ? this.myPower : 1);
     if (b.key === 'kama') return this.updateKama(side, b, st, dt, foe, ahead, castleIn, power);
     b.cool -= dt;
     if (b.cool > 0) return;
@@ -707,7 +711,7 @@ export class BattleScene extends Phaser.Scene {
     const u = new Unit(this, mon, { ...def, tex }, side.name, pos.x, {
       flip: side.name === 'player',
       tint,
-      boost: perf - 1,
+      boost: perf - 1 + (side.name === 'player' ? this.myPower - 1 : 0),
       hpMul: 1 + side.hpBuff,
       giant: this.rollGiant(side),
     });
@@ -1433,7 +1437,15 @@ export class BattleScene extends Phaser.Scene {
     this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.55).setDepth(D).setInteractive();
     panel(this, W / 2 - 300, 128, 600, 474).setDepth(D);
     brush(this, W / 2, 200, win ? '勝利' : '敗北', 80, win ? KIN : '#b8b0d0', { shadow: { offsetX: 0, offsetY: 0, color: win ? '#e8583a' : '#6a5aa0', blur: 18, fill: true } }).setOrigin(0.5).setDepth(D);
-    text(this, W / 2, 265, reason, 24, WASHI).setOrigin(0.5).setDepth(D);
+    // 章の最後のボスをたおしたら、章クリア（最終章なら天下統一！）
+    let msg = reason;
+    if (win && this.stageDef.chapterBoss) {
+      const c = CHAPTERS.findIndex((ch) => ch.stages.includes(this.stageIndex));
+      const nextCh = CHAPTERS[c + 1];
+      msg = nextCh ? `${CHAPTERS[c].name.split('　')[1]} クリア！ つぎは${nextCh.name.split('　')[1]}へ` : '百鬼夜行の親玉をたおした！ 天下統一！';
+      this.cameras.main.flash(500, 255, 230, 160);
+    }
+    text(this, W / 2, 265, msg, 24, msg === reason ? WASHI : KIN, { fontStyle: msg === reason ? '' : 'bold' }).setOrigin(0.5).setDepth(D);
     text(this, W / 2, 304, `小判 +${reward}（所持 ${save.coins}）`, 26, KIN).setOrigin(0.5).setDepth(D);
     text(this, W / 2, 338, `デッキの妖怪に 経験値 +${exp}`, 22, WASHI).setOrigin(0.5).setDepth(D);
     // レベルが上がった妖怪
