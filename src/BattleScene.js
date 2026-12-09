@@ -756,6 +756,7 @@ export class BattleScene extends Phaser.Scene {
 
   /** 使えないならその理由 */
   cantUse(side, card) {
+    if (this.elapsed < side.handAt) return 'つぎのカードを準備中';
     if (card.kind === 'build' && this.night) return '夜は建てられない';
     if (side.money < card.cost) return '妖力が足りない';
     return null;
@@ -814,10 +815,9 @@ export class BattleScene extends Phaser.Scene {
         break;
     }
     if (side.name === 'player') this.usedCards = (this.usedCards ?? 0) + 1;
-    // 次の5枚は少し待ってから出る
-    side.hand = [];
+    // 次の5枚はすぐ見えるけど、少しの間は使えない（その間に作戦を考えられる）
     side.handAt = this.elapsed + RULES.handDelay;
-    this.drawHand(side);
+    this.newHand(side);
     return true;
   }
 
@@ -987,7 +987,7 @@ export class BattleScene extends Phaser.Scene {
       if (!h) continue;
       const card = this.cardState(side, h.key);
       const why = this.cantUse(side, card);
-      if (why) v.shade.fillStyle(0x000000, why === '妖力が足りない' ? 0.4 : 0.6).fillRoundedRect(-v.w / 2, -v.h / 2, v.w, v.h, 10);
+      if (why) v.shade.fillStyle(0x000000, why === '妖力が足りない' || why === 'つぎのカードを準備中' ? 0.4 : 0.6).fillRoundedRect(-v.w / 2, -v.h / 2, v.w, v.h, 10);
     }
   }
 
@@ -1244,7 +1244,7 @@ export class BattleScene extends Phaser.Scene {
     const ai = side.ai;
     ai.think -= dt;
     ai.wait += dt;
-    if (ai.think > 0 || !side.hand.length) return;
+    if (ai.think > 0 || !side.hand.length || this.elapsed < side.handAt) return;
     ai.think = 1.8 - 1.4 * ai.skill + Math.random() * 0.5; // うまい相手ほど判断が速い
     const foe = this.other(side);
     const castleRatio = side.castle.hp / side.castle.maxHp;
@@ -1317,7 +1317,7 @@ export class BattleScene extends Phaser.Scene {
     g.clear();
     g.fillStyle(0x3a2416, 1).fillRoundedRect(23, PANEL_Y + 70, 144, 12, 5);
     g.fillStyle(0x7ad6ff, 1).fillRoundedRect(25, PANEL_Y + 72, p.money >= max ? 140 : 140 * (p.money % 1), 8, 4);
-    this.waitText.setText(p.hand.length ? '' : `つぎのカード… ${Math.max(0, p.handAt - this.elapsed).toFixed(1)}`);
+    this.waitText.setText(this.elapsed < p.handAt ? `あと ${(p.handAt - this.elapsed).toFixed(1)}秒` : '');
     const { player: me, enemy: foe } = this.sides;
     this.myHpText.setText(`🏯 ${Math.ceil(me.castle.hp)}`);
     this.foeHpText.setText(`${this.rank ? '🏯' : '👹'} ${Math.ceil(foe.castle.hp)}`);

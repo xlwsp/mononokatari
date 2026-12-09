@@ -14,6 +14,7 @@ const TABS = [
 ];
 const GRID = { x: 20, y: 130, w: 760, h: 440, cols: 6, cw: 124, ch: 148 };
 const DET = { x: 796, y: 120, w: 464, h: 456 };
+const DECK_Y = 586; // デッキの10枠の板の上のはし
 
 export class DeckScene extends Phaser.Scene {
   constructor() {
@@ -42,24 +43,22 @@ export class DeckScene extends Phaser.Scene {
     this.grid.setMask(maskG.createGeometryMask());
     this.scrollBar = this.add.graphics();
     this.input.on('wheel', (p, o, dx, dy) => this.scrollBy(dy));
-    this.input.on('pointerdown', (p) => {
-      if (p.x > GRID.x && p.x < GRID.x + GRID.w && p.y > GRID.y && p.y < GRID.y + GRID.h) this.drag = { y: p.y, s: this.scroll, moved: false };
-    });
-    this.input.on('pointermove', (p) => {
-      if (!this.drag || !p.isDown) return;
-      if (Math.abs(p.y - this.drag.y) > 8) this.drag.moved = true;
-      if (this.drag.moved) this.setScroll(this.drag.s - (p.y - this.drag.y));
-    });
-    this.input.on('pointerup', () => this.time.delayedCall(0, () => (this.drag = null)));
+    // タップ・スクロール・ドラッグ（デッキに入れる／外す／並びかえ）をまとめてあつかう
+    Object.assign(this, { press: null, ghost: null, holdTimer: null });
+    this.input.on('pointerdown', (p, over) => this.onDown(p, over));
+    this.input.on('pointermove', (p) => this.onMove(p));
+    this.input.on('pointerup', (p) => this.onUp(p));
 
     // くわしい説明
     panel(this, DET.x, DET.y, DET.w, DET.h);
     this.detail = this.add.container(0, 0);
 
     // デッキの10枠
-    panel(this, 14, 586, W - 28, 126, { alpha: 0.9 });
+    panel(this, 14, DECK_Y, W - 28, 126, { alpha: 0.9 });
     this.deckTitle = brush(this, 30, 600, '', 22, KIN);
     this.deckRow = this.add.container(0, 0);
+    text(this, 30, 676, 'カードをドラッグで\n入れる・外す・並びかえ', 12, '#d8c8a8');
+    this.dropMark = this.add.graphics().setDepth(90);
     this.toast = text(this, W / 2 + 90, 32, '', 20, KIN, { stroke: '#000000', strokeThickness: 4 }).setOrigin(0.5).setDepth(50);
 
     this.setTab('all');
@@ -119,11 +118,7 @@ export class DeckScene extends Phaser.Scene {
         c.addAt(g, 0);
       }
       c.setSize(c.cardW, c.cardH).setInteractive({ useHandCursor: true });
-      c.on('pointerup', () => {
-        if (this.drag?.moved) return;
-        if (this.sel === key) this.toggle(key); // もう一度タップでデッキに入れる／外す
-        else this.select(key);
-      });
+      Object.assign(c, { cardKey: key, from: 'grid' });
       this.grid.add(c);
     });
     this.maxScroll = Math.max(0, Math.ceil(keys.length / GRID.cols) * GRID.ch + 16 - GRID.h);
@@ -251,18 +246,153 @@ export class DeckScene extends Phaser.Scene {
       }
       const c = makeCard(this, x, y, this.shown(key), 0.67, { lv: UNITS[key] ? unitLevel(this.save, key) : null });
       c.setSize(c.cardW, c.cardH).setInteractive({ useHandCursor: true });
-      c.on('pointerdown', () => {
-        // デッキの中のカードをタップ：その説明を出す（もう一度で外す）
-        if (this.sel === key) return this.toggle(key);
-        this.sel = key;
-        if (!this.keysOf(this.tab).includes(key)) this.tab = 'all';
-        this.setTab(this.tab);
-      });
+      Object.assign(c, { cardKey: key, from: 'deck' });
       R.add(c);
     }
     const units = deck.filter((k) => UNITS[k]).length;
     this.deckTitle.setText(`デッキ ${deck.length}/${DECK_SIZE}\n妖怪${units}・建物${deck.length - units}`);
     this.coinText.setText(`小判 ${this.save.coins}`);
+  }
+
+  // ---------- タップとドラッグ ----------
+  inGrid(p) {
+    return p.x > GRID.x && p.x < GRID.x + GRID.w && p.y > GRID.y && p.y < GRID.y + GRID.h;
+  }
+
+  onDown(p, over) {
+    this.endPress();
+    const o = over.find((g) => g.cardKey);
+    const ok = o && (o.from === 'deck' || this.inGrid(p)); // 一覧からはみ出して見えないカードはさわれない
+    if (ok) {
+      this.press = { key: o.cardKey, from: o.from, x: p.x, y: p.y, s: this.scroll, mode: null };
+      // 少し長押ししたら、そのままつまみ上げる
+      this.holdTimer = this.time.delayedCall(260, () => this.press && !this.press.mode && this.startDrag(p));
+    } else if (this.inGrid(p)) this.press = { key: null, from: 'grid', x: p.x, y: p.y, s: this.scroll, mode: 'scroll' };
+  }
+
+  onMove(p) {
+    const pr = this.press;
+    if (!pr || !p.isDown) return;
+    const dx = p.x - pr.x;
+    const dy = p.y - pr.y;
+    if (!pr.mode && Math.hypot(dx, dy) > 8) {
+      // デッキのカード・横に動かした → つまむ。一覧で縦に動かした → スクロール
+      if (pr.from === 'deck' || Math.abs(dx) > Math.abs(dy)) this.startDrag(p);
+      else pr.mode = 'scroll';
+    }
+    if (pr.mode === 'scroll') {
+      this.setScroll(pr.s - dy);
+      // スクロールのつもりでも、一覧の下（デッキの方）まで引っぱったら つまむ
+      if (pr.key && p.y > GRID.y + GRID.h + 8) {
+        this.setScroll(pr.s);
+        this.startDrag(p);
+      }
+    }
+    if (pr.mode === 'drag') {
+      this.ghost.setPosition(p.x, p.y);
+      this.drawDropMark(p);
+    }
+  }
+
+  onUp(p) {
+    const pr = this.press;
+    if (pr?.key && !pr.mode) this.tap(pr.key, pr.from);
+    else if (pr?.mode === 'drag') this.drop(p);
+    this.endPress();
+  }
+
+  endPress() {
+    this.holdTimer?.remove();
+    this.ghost?.destroy();
+    this.dropMark.clear();
+    Object.assign(this, { press: null, ghost: null, holdTimer: null });
+  }
+
+  tap(key, from) {
+    // 1回目のタップで説明、もう一度でデッキに入れる／外す
+    if (this.sel === key) return this.toggle(key);
+    if (from === 'deck') {
+      this.sel = key;
+      if (!this.keysOf(this.tab).includes(key)) this.tab = 'all';
+      return this.setTab(this.tab);
+    }
+    this.select(key);
+  }
+
+  startDrag(p) {
+    const pr = this.press;
+    if (!this.owned(pr.key)) {
+      pr.mode = 'none';
+      return this.say('まだ仲間になっていないよ');
+    }
+    pr.mode = 'drag';
+    if (this.sel !== pr.key) {
+      this.sel = pr.key;
+      this.drawDetail();
+    }
+    this.ghost = makeCard(this, p.x, p.y, this.shown(pr.key), 0.85, { lv: UNITS[pr.key] ? unitLevel(this.save, pr.key) : null }).setDepth(100).setAlpha(0.92);
+    this.tweens.add({ targets: this.ghost, angle: { from: -6, to: 6 }, duration: 300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.drawDropMark(p);
+  }
+
+  /** デッキの枠の何番目に置くか */
+  slotAt(p) {
+    return Phaser.Math.Clamp(Math.round((p.x - 220) / 104), 0, DECK_SIZE - 1);
+  }
+
+  drawDropMark(p) {
+    const g = this.dropMark;
+    g.clear();
+    const deck = this.save.deck;
+    const inDeck = deck.includes(this.press.key);
+    if (p.y > DECK_Y) {
+      g.lineStyle(4, 0xffd36a, 1).strokeRoundedRect(14, DECK_Y, W - 28, 126, 12);
+      const full = !inDeck && deck.length >= DECK_SIZE;
+      const i = Math.min(this.slotAt(p), full ? DECK_SIZE - 1 : deck.length - (inDeck ? 1 : 0));
+      const x = 220 + i * 104;
+      if (full) g.lineStyle(4, 0xe8583a, 1).strokeRoundedRect(x - 44, 650 - 51, 88, 102, 10); // 入れかえ
+      else g.fillStyle(0xffd36a, 1).fillRoundedRect(x - 52 - 3, 650 - 50, 6, 100, 3); // ここに入る
+    } else if (inDeck) {
+      g.fillStyle(0xc8371d, 0.25).fillRect(GRID.x, GRID.y, GRID.w, GRID.h);
+      g.lineStyle(4, 0xe8583a, 1).strokeRect(GRID.x, GRID.y, GRID.w, GRID.h);
+    }
+  }
+
+  drop(p) {
+    const { key } = this.press;
+    const deck = this.save.deck;
+    const idx = deck.indexOf(key);
+    const units = (d) => d.filter((k) => UNITS[k]).length;
+    if (p.y > DECK_Y) {
+      if (idx >= 0) {
+        // 並びかえ
+        deck.splice(idx, 1);
+        deck.splice(Math.min(this.slotAt(p), deck.length), 0, key);
+        this.say('並びかえた');
+      } else if (deck.length >= DECK_SIZE) {
+        // いっぱい：置いたところのカードと入れかえ
+        const j = this.slotAt(p);
+        const next = deck.slice();
+        next[j] = key;
+        if (!units(next)) return this.say('妖怪は1体以上入れてね');
+        const out = deck[j];
+        deck[j] = key;
+        this.say(`${this.cardName(out)} と入れかえた`);
+      } else {
+        deck.splice(Math.min(this.slotAt(p), deck.length), 0, key);
+        this.say('デッキに入れた！');
+      }
+    } else if (idx >= 0) {
+      if (UNITS[key] && units(deck) <= 1) return this.say('妖怪は1体以上入れてね');
+      deck.splice(idx, 1);
+      this.say('デッキから外した');
+    } else return;
+    writeSave(this.save);
+    this.refreshAll();
+  }
+
+  cardName(key) {
+    return UNITS[key] ? UNITS[this.shown(key)].name : BUILDINGS[key].name;
   }
 
   // ---------- 操作 ----------

@@ -60,13 +60,15 @@ export class MenuScene extends Phaser.Scene {
     const ch = CHAPTERS[this.chapter];
     const add = (o) => (L.add(o), o);
     add(panel(this, 30, 76, W - 60, 500, { alpha: 0.82 }));
-    add(brush(this, W / 2, 110, ch.name, 30, KIN).setOrigin(0.5));
+    add(brush(this, W / 2, 106, ch.name, 30, KIN).setOrigin(0.5));
+    add(text(this, W / 2, 142, ch.story ?? '', 16, WASHI, { stroke: '#000000', strokeThickness: 3 }).setOrigin(0.5));
     // 章の切りかえ
     if (this.chapter > 0) add(button(this, 90, 110, 90, 44, '◀', () => this.setChapter(-1), { size: 20 }));
     if (this.chapter < CHAPTERS.length - 1) add(button(this, W - 90, 110, 90, 44, '▶', () => this.setChapter(1), { size: 20 }));
     if (ch.soon) {
-      add(brush(this, W / 2, 330, ch.note ?? '近日公開', 48, '#b8b0d0').setOrigin(0.5));
-      add(text(this, W / 2, 400, 'この先の旅は、ただいま準備中…', 22, WASHI).setOrigin(0.5));
+      add(brush(this, W / 2, 290, '近日公開', 48, '#b8b0d0').setOrigin(0.5));
+      add(text(this, W / 2, 360, 'この先の旅は、ただいま準備中…', 22, WASHI).setOrigin(0.5));
+      add(text(this, W / 2, 420, `行き先：${ch.places ?? ''}`, 20, KIN, { stroke: '#000000', strokeThickness: 3 }).setOrigin(0.5));
       return;
     }
     const cleared = this.save.cleared;
@@ -106,9 +108,8 @@ export class MenuScene extends Phaser.Scene {
       c.add(brush(this, 0, -2, unlocked ? `${i + 1}` : '🔒', big ? 30 : 24, unlocked ? KIN : '#9a94a0').setOrigin(0.5));
       if (done) c.add(text(this, r - 6, -r + 4, '★', 22, '#ffd36a', { stroke: '#000000', strokeThickness: 3 }).setOrigin(0.5));
       if (sd.boss) c.add(text(this, -r + 4, -r + 6, big ? '👹' : '💀', big ? 22 : 16).setOrigin(0.5));
-      const nm = unlocked ? sd.name : '？？？';
-      c.add(text(this, 0, r + 14, nm, 15, unlocked ? WASHI : '#9a94a0', { stroke: '#000000', strokeThickness: 3 }).setOrigin(0.5));
-      if (unlocked) c.add(text(this, 0, r + 32, sd.area ?? '', 12, '#d8c8a8', { stroke: '#000000', strokeThickness: 3 }).setOrigin(0.5));
+      c.add(text(this, 0, r + 14, sd.area ?? '', 16, unlocked ? WASHI : '#9a94a0', { stroke: '#000000', strokeThickness: 3 }).setOrigin(0.5));
+      if (unlocked) c.add(text(this, 0, r + 33, sd.name, 12, '#d8c8a8', { stroke: '#000000', strokeThickness: 3 }).setOrigin(0.5));
       c.setSize(r * 2 + 20, r * 2 + 20).setInteractive({ useHandCursor: true });
       c.on('pointerdown', () => (unlocked ? this.showStage(i) : this.say('前のステージをクリアすると行けるよ')));
     });
