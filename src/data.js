@@ -3,7 +3,7 @@
 // cost: 消費妖力（1〜7のかんたんな数。2026-12-07 に100単位からかえた）/ hp / atk: 1回のダメージ / rate: 攻撃間隔(秒) / range: 射程 / speed: 移動速度
 // air: 空中型 / reach: 'melee' 近接・'mid' 中距離・'far' 遠隔（地上の近接は空の敵に届かない）
 // form: 'single' 単体・'area' 範囲（radius）・'multi' 複数（targets 体まで）/ hits: 連撃の回数
-// evo: 進化先（バトルの外で進化。消費妖力は同じ）/ abil: 特殊能力（Unit.js で処理）
+// evo: 進化先（バトルの外で進化。強くなるぶん、使う妖力は +EVO_EXTRA_COST）/ abil: 特殊能力（Unit.js で処理）
 
 export const TITLE = 'モノノカタリ';
 export const SUBTITLE = '-天下統一-';
@@ -79,7 +79,12 @@ export function cardShort(key) {
   if (BUILDINGS[key]) return [BUILDINGS[key].air ? '防衛' : '施設', BUILDINGS[key].short];
   return ['特殊', COMMON_SHORT[key] ?? ''];
 }
-for (const k of BASE_UNITS) UNITS[UNITS[k].evo].base = k;
+export const EVO_EXTRA_COST = 2; // 進化した妖怪は、使う妖力が 2 ふえる
+for (const k of BASE_UNITS) {
+  const e = UNITS[UNITS[k].evo];
+  e.base = k;
+  e.cost = UNITS[k].cost + EVO_EXTRA_COST;
+}
 export const evoPrice = (key) => UNITS[key].cost * 200; // 小判
 
 // 百鬼夜行（ストーリーの敵）。こちらは px・px/秒 のまま。reach を書かないものは射程100以上なら中距離扱い
@@ -445,7 +450,7 @@ export const RULES = {
   playerBaseHp: 18000,
   baseDamage: 0.5, // 城へのダメージは半分（城は固い）
   timeLimit: 420, // 7分
-  handDelay: 2.5, // カードを使ってから、次の5枚が出るまでの秒
+  handDelay: 1.2, // カードを使ってから、次の5枚が使えるまでの秒（中盤に妖力があまらないよう短め）
   dayNightSeconds: 60, // 昼夜が入れ替わる間隔
   duskSeconds: 10, // 夜になる前の夕方（建てるなら今のうち）
   nightEnemy: 1.25, // 夜は百鬼夜行（ストーリーの敵）が強くなる

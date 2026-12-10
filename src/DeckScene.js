@@ -229,7 +229,7 @@ export class DeckScene extends Phaser.Scene {
           const ok = lv >= EVO_LEVEL;
           const b = add(button(this, cx + 112, by, 210, 56, ok ? `✨ 進化 小判${evoPrice(key)}` : `✨ 進化は Lv${EVO_LEVEL}から`, () => this.evolve(key), { size: 16 }));
           b.setEnabled(ok);
-          add(text(this, cx + 112, by - 40, `→ ${UNITS[u.evo].name}`, 14, '#d8c8a8').setOrigin(0.5));
+          add(text(this, cx + 112, by - 40, `→ ${UNITS[u.evo].name}（使う妖力 ${u.cost}→${UNITS[u.evo].cost}）`, 14, '#d8c8a8').setOrigin(0.5));
         }
       }
     } else {
