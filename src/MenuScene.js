@@ -37,22 +37,15 @@ export class MenuScene extends Phaser.Scene {
 
     // 下のボタン
     const save = this.save;
-    button(this, 190, 676, 300, 66, '🃏 デッキ・強化', () => this.scene.start('deck'), { size: 26, fill: 0xffd36a });
-    const rankOpen = save.cleared.includes(RANK_UNLOCK_STAGE);
-    const tier = tierOf(save.rank.rating);
-    button(this, 520, 676, 300, 66, rankOpen ? `⚔ ランク戦（${tier.name}）` : '⚔ ランク戦 🔒', () => {
-      if (!rankOpen) return this.say(`「${BATTLE_STAGES[RANK_UNLOCK_STAGE].name}」をクリアすると遊べるよ`);
-      if (!this.hasUnit()) return this.say('デッキに妖怪を1体以上入れてね');
-      this.scene.start('rank');
-    }, { size: 22 });
-    button(this, 780, 676, 170, 56, '💾 セーブ', () => this.openSavePanel(), { size: 20 });
+    // （ランク戦と「背景を見る」は、メニューから外した。RankScene・PreviewScene のファイルは残してある）
+    button(this, 300, 676, 360, 66, '🃏 デッキ・強化', () => this.scene.start('deck'), { size: 26, fill: 0xffd36a });
+    button(this, 700, 676, 220, 60, '💾 セーブ', () => this.openSavePanel(), { size: 22 });
     // 城の見た目（スキン）：押すたびに切りかえ。持っていないものは小判で買う
     this.castleImg = this.add.image(0, 0, save.skin).setOrigin(0.5);
-    this.skinBtn = button(this, 980, 676, 190, 56, '', () => this.nextSkin(), { size: 16 });
-    this.skinBtn.add(this.castleImg.setPosition(-66, 0));
+    this.skinBtn = button(this, 1000, 676, 240, 60, '', () => this.nextSkin(), { size: 18 });
+    this.skinBtn.add(this.castleImg.setPosition(-86, 0));
     this.skinShow = save.skin;
     this.drawSkin();
-    button(this, 1180, 676, 150, 56, '背景を見る', () => this.scene.start('preview'), { size: 16 });
     this.toast = text(this, W / 2, 610, '', 22, KIN, { stroke: '#000000', strokeThickness: 5 }).setOrigin(0.5).setDepth(50);
   }
 

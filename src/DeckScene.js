@@ -17,6 +17,13 @@ const GRID = { x: 20, y: 130, w: 760, h: 440, cols: 6, cw: 124, ch: 148 };
 const DET = { x: 796, y: 120, w: 464, h: 456 };
 const DECK_Y = 586; // デッキの10枠の板の上のはし
 
+/** ゲージ（r は 0〜1） */
+function gauge(g, x, y, w, h, r, color = 0x7ad6ff) {
+  g.fillStyle(0x1a0909, 1).fillRoundedRect(x, y, w, h, h / 2 - 1);
+  g.fillStyle(color, 1).fillRoundedRect(x + 2, y + 2, Math.max(4, (w - 4) * Math.min(1, r)), h - 4, h / 2 - 3);
+  return g;
+}
+
 export class DeckScene extends Phaser.Scene {
   constructor() {
     super('deck');
@@ -25,6 +32,7 @@ export class DeckScene extends Phaser.Scene {
   create() {
     this.save = loadSave();
     this.pour = null;
+    this.pop = null;
     this.tab = 'all';
     this.sel = this.save.deck.find((k) => UNITS[k]) ?? BASE_UNITS[0];
     this.scroll = 0;
@@ -44,7 +52,7 @@ export class DeckScene extends Phaser.Scene {
     maskG.fillStyle(0xffffff).fillRect(GRID.x, GRID.y, GRID.w, GRID.h);
     this.grid.setMask(maskG.createGeometryMask());
     this.scrollBar = this.add.graphics();
-    this.input.on('wheel', (p, o, dx, dy) => this.scrollBy(dy));
+    this.input.on('wheel', (p, o, dx, dy) => !this.pop && this.scrollBy(dy));
     // タップ・スクロール・ドラッグ（デッキに入れる／外す／並びかえ）をまとめてあつかう
     Object.assign(this, { press: null, ghost: null, holdTimer: null });
     this.input.on('pointerdown', (p, over) => this.onDown(p, over));
@@ -61,7 +69,7 @@ export class DeckScene extends Phaser.Scene {
     this.deckRow = this.add.container(0, 0);
     text(this, 30, 676, 'カードをドラッグで\n入れる・外す・並びかえ', 12, '#d8c8a8');
     this.dropMark = this.add.graphics().setDepth(90);
-    this.toast = text(this, 450, 32, '', 20, KIN, { stroke: '#000000', strokeThickness: 4 }).setOrigin(0.5).setDepth(50);
+    this.toast = text(this, 450, 32, '', 20, KIN, { stroke: '#000000', strokeThickness: 4 }).setOrigin(0.5).setDepth(300);
 
     this.setTab('all');
   }
@@ -172,15 +180,14 @@ export class DeckScene extends Phaser.Scene {
       add(brush(this, DET.x + 180, DET.y + 30, owned ? def.name : '？？？', 32, KIN));
       add(text(this, DET.x + 182, DET.y + 76, `【${role}】${def.air ? '空' : '地上'}・${{ melee: '近接', mid: '中距離', far: '遠隔' }[def.reach]}`, 16, WASHI));
       if (owned) {
-        this.lvText = add(brush(this, DET.x + 182, DET.y + 100, `Lv ${lv}`, 28, KIN));
-        // 経験値のゲージ（「レベル強化」を長押しすると、月のしずくが流れこんでたまっていく）
-        this.gaugeG = add(this.add.graphics());
-        this.needText = add(text(this, DET.x + 355, DET.y + 136, '', 12, WASHI).setOrigin(0.5));
-        const lb = add(button(this, DET.x + 318, DET.y + 170, 240, 48, `💧 レベル強化（長押し）`, () => this.startPour(key), { size: 17, fill: 0x9fe0ff }));
-        lb.setEnabled(lv < MAX_LEVEL);
+        add(brush(this, DET.x + 182, DET.y + 100, `Lv ${lv}`, 28, KIN));
+        // 経験値のゲージ（見るだけ。強化は「レベル強化」の画面で）
+        const need = expToNext(lv);
+        gauge(add(this.add.graphics()), DET.x + 270, DET.y + 112, 170, 16, lv >= MAX_LEVEL ? 1 : l.exp / need);
+        add(text(this, DET.x + 355, DET.y + 136, lv >= MAX_LEVEL ? '最大レベル！' : `次のレベルまで ${Math.ceil(need - l.exp)}`, 12, WASHI).setOrigin(0.5));
+        const lb = add(button(this, DET.x + 318, DET.y + 170, 240, 48, '💧 レベル強化', () => this.openPop(key), { size: 19, fill: 0x9fe0ff }));
         // しずくがあるときは、ボタンをふわふわ光らせて目立たせる
         if (lv < MAX_LEVEL && this.save.drops > 0) this.tweens.add({ targets: lb, scale: 1.06, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-        this.drawGauge(key);
       }
       // 能力の数字（レベルのぶん強くなっている）
       const p = levelPower(owned ? lv : 1);
@@ -231,19 +238,83 @@ export class DeckScene extends Phaser.Scene {
     }
   }
 
-  // ---------- レベル強化（月のしずくを流しこむ） ----------
-  drawGauge(key) {
-    const g = this.gaugeG;
-    if (!g?.active) return;
+  // ---------- レベル強化の画面（ポップ）：ここで「長押しで強化」 ----------
+  openPop(key) {
+    this.closePop(false);
+    this.pop = { key, layer: this.add.container(0, 0).setDepth(200) };
+    const L = this.pop.layer;
+    L.add(this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.6).setInteractive()); // うしろを押せないように
+    L.add(panel(this, W / 2 - 340, 90, 680, 540));
+    this.pop.body = this.add.container(0, 0);
+    L.add(this.pop.body);
+    L.add(button(this, W / 2 + 290, 122, 64, 48, '×', () => this.closePop(), { size: 24 }));
+    // 長押しのボタン（押しているあいだ しずくが流れこむ。はなすと止まる）
+    const hb = button(this, W / 2, 560, 380, 76, '💧 長押しで強化', () => this.startPour(key), { size: 26, fill: 0x9fe0ff });
+    L.add(hb);
+    this.pop.hold = hb;
+    this.tweens.add({ targets: hb, scale: 1.05, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    L.setAlpha(0);
+    this.tweens.add({ targets: L, alpha: 1, duration: 150 });
+    this.drawPop();
+  }
+
+  closePop(refresh = true) {
+    this.pour = null;
+    if (!this.pop) return;
+    this.pop.layer.destroy();
+    this.pop = null;
+    writeSave(this.save);
+    if (refresh) this.refreshAll();
+  }
+
+  /** ポップの中身（レベルが上がるたびに作り直す） */
+  drawPop() {
+    const P = this.pop;
+    if (!P) return;
+    const B = P.body;
+    B.removeAll(true);
+    const key = P.key;
+    const def = UNITS[this.shown(key)];
     const lv = unitLevel(this.save, key);
-    const l = this.save.levels[key] ?? { lv: 1, exp: 0 };
+    const cx = W / 2;
+    B.add(brush(this, cx, 128, 'レベル強化', 34, KIN).setOrigin(0.5));
+    const im = this.add.image(cx - 190, 300, this.shown(key));
+    im.setScale(Math.min(170 / im.height, 190 / im.width));
+    B.add(im);
+    this.tweens.add({ targets: im, y: 292, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    B.add(brush(this, cx - 190, 410, def.name, 28, WASHI).setOrigin(0.5));
+    P.lv = brush(this, cx + 110, 196, `Lv ${lv}`, 52, KIN).setOrigin(0.5);
+    B.add(P.lv);
+    // ゲージ
+    P.g = this.add.graphics();
+    P.need = text(this, cx + 110, 280, '', 16, WASHI).setOrigin(0.5);
+    B.add([P.g, P.need]);
+    // 今 → 次のレベル
+    const now = levelPower(lv);
+    const nxt = levelPower(Math.min(MAX_LEVEL, lv + 1));
+    const rows = [['体力', def.hp], ['攻撃', def.atk]];
+    rows.forEach(([a, v], i) => {
+      const y = 330 + i * 40;
+      B.add(text(this, cx - 30, y, a, 20, '#d8c8a8'));
+      B.add(text(this, cx + 60, y, `${Math.round(v * now)}`, 22, WASHI, { fontStyle: 'bold' }));
+      if (lv < MAX_LEVEL) B.add(text(this, cx + 150, y, `→ ${Math.round(v * nxt)}`, 22, '#9fe0ff', { fontStyle: 'bold' }));
+    });
+    P.drops = text(this, cx, 474, '', 22, '#9fe0ff', { fontStyle: 'bold', stroke: '#000000', strokeThickness: 3 }).setOrigin(0.5);
+    B.add(P.drops);
+    B.add(text(this, cx, 506, '押しているあいだ、しずくが流れこむ（長く押すほど速い）', 15, WASHI).setOrigin(0.5));
+    P.hold.setEnabled(lv < MAX_LEVEL && this.save.drops > 0);
+    this.drawPopGauge();
+  }
+
+  drawPopGauge() {
+    const P = this.pop;
+    if (!P) return;
+    const lv = unitLevel(this.save, P.key);
+    const l = this.save.levels[P.key] ?? { lv: 1, exp: 0 };
     const need = expToNext(lv);
-    const r = lv >= MAX_LEVEL ? 1 : Math.min(1, l.exp / need);
-    g.clear();
-    g.fillStyle(0x1a0909, 1).fillRoundedRect(DET.x + 270, DET.y + 112, 170, 16, 7);
-    g.fillStyle(this.pour ? 0xbff0ff : 0x7ad6ff, 1).fillRoundedRect(DET.x + 272, DET.y + 114, Math.max(4, 166 * r), 12, 6);
-    this.lvText.setText(`Lv ${lv}`);
-    this.needText.setText(lv >= MAX_LEVEL ? '最大レベル！' : `次のレベルまで ${Math.ceil(need - l.exp)}`);
+    gauge(P.g.clear(), W / 2 - 40, 238, 300, 24, lv >= MAX_LEVEL ? 1 : l.exp / need, this.pour ? 0xbff0ff : 0x7ad6ff);
+    P.need.setText(lv >= MAX_LEVEL ? '最大レベル！' : `次のレベルまで ${Math.ceil(need - l.exp)}`);
+    P.drops.setText(`${DROP.icon} ${DROP.name}　${this.save.drops}`);
   }
 
   startPour(key) {
@@ -256,12 +327,12 @@ export class DeckScene extends Phaser.Scene {
     if (!this.pour) return;
     this.pour = null;
     writeSave(this.save);
-    this.refreshAll();
+    this.drawPop();
   }
 
   update(time, delta) {
     const P = this.pour;
-    if (!P) return;
+    if (!P || !this.pop) return;
     const dt = delta / 1000;
     P.t += dt;
     const save = this.save;
@@ -277,22 +348,16 @@ export class DeckScene extends Phaser.Scene {
         sfx('orb', { rate: 1.3 });
         this.say(`レベルアップ！ Lv${unitLevel(save, P.key)}`);
         this.cameras.main.flash(150, 200, 240, 255);
-        this.refreshStats(P.key);
-        this.tweens.add({ targets: this.lvText, scale: 1.4, duration: 120, yoyo: true });
+        this.drawPop();
+        this.tweens.add({ targets: this.pop.lv, scale: 1.4, duration: 140, yoyo: true });
       }
     }
-    this.drawGauge(P.key);
+    this.drawPopGauge();
     this.coinText.setText(this.money());
     if (save.drops < 1 || unitLevel(save, P.key) >= MAX_LEVEL) {
       if (save.drops < 1) this.say(`${DROP.name}がなくなった`);
       this.stopPour();
     }
-  }
-
-  /** レベルが上がったとき、能力の数字だけ作り直す（ゲージの部品はそのまま） */
-  refreshStats(key) {
-    this.drawDetail();
-    this.drawGauge(key);
   }
 
   money() {
@@ -332,6 +397,7 @@ export class DeckScene extends Phaser.Scene {
 
   onDown(p, over) {
     this.endPress();
+    if (this.pop) return; // レベル強化の画面が出ているあいだは、うしろをさわらない
     const o = over.find((g) => g.cardKey);
     const ok = o && (o.from === 'deck' || this.inGrid(p)); // 一覧からはみ出して見えないカードはさわれない
     if (ok) {
