@@ -233,8 +233,8 @@ export class HowToScene extends Phaser.Scene {
     }
     this.img('suzune', PX + 330, PY + 160, 64, { flip: true, bob: true });
     this.label(PX + 330, PY + 180, '空を飛ぶ妖怪', KIN, 16);
-    this.img('zako_ghost', PX + 560, PY + 180, 64, { bob: true });
-    this.label(PX + 560, PY + 200, '空の敵', '#e0b0ff', 16);
+    this.img('boss1', PX + 560, PY + 180, 80, { bob: true });
+    this.label(PX + 560, PY + 200, '空の敵（大提灯など）', '#e0b0ff', 16);
     this.put(text(this, PX + 60, PY + 450, '✕ 地上の近接は、空の敵にとどかない！', 20, SHU, { stroke: '#000000', strokeThickness: 3 }));
     this.lines([
       '妖怪には「地上」と「空を飛ぶ」がいる。とどく距離は「近接」「中距離」「遠隔」の3つ。',

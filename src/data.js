@@ -69,7 +69,7 @@ export const evoPrice = (key) => UNITS[key].cost * 200; // 小判
 // 百鬼夜行（ストーリーの敵）。こちらは px・px/秒 のまま。reach を書かないものは射程100以上なら中距離扱い
 // kb: やられるまでに後ろに吹き飛ぶ回数 / reward: 落とす妖力の期待値 × 100（60 なら 60% の確率で 1）
 export const ENEMIES = {
-  zako_ghost: { name: '傘幽霊', hp: 400, atk: 36, range: 40, rate: 1.1, speed: 36, kb: 1, air: true, reward: 60, size: 80 },
+  zako_ghost: { name: '傘幽霊', hp: 400, atk: 36, range: 40, rate: 1.1, speed: 36, kb: 1, reward: 60, size: 80 },
   zako_lantern: { name: '提灯', hp: 540, atk: 45, range: 40, rate: 1.3, speed: 32, kb: 1, reward: 80, size: 85 },
   oni_mask: { name: '鬼面', hp: 1170, atk: 108, range: 50, rate: 1.3, speed: 36, kb: 2, reward: 150 },
   kasa: { name: 'からかさ', hp: 630, atk: 72, range: 45, rate: 0.9, speed: 85, kb: 2, reward: 120 },
