@@ -176,8 +176,10 @@ export class DeckScene extends Phaser.Scene {
         // 経験値のゲージ（「レベル強化」を長押しすると、月のしずくが流れこんでたまっていく）
         this.gaugeG = add(this.add.graphics());
         this.needText = add(text(this, DET.x + 355, DET.y + 136, '', 12, WASHI).setOrigin(0.5));
-        const lb = add(button(this, DET.x + 330, DET.y + 168, 220, 40, `⬆ レベル強化（長押し）`, () => this.startPour(key), { size: 15, fill: 0x9fe0ff }));
+        const lb = add(button(this, DET.x + 318, DET.y + 170, 240, 48, `💧 レベル強化（長押し）`, () => this.startPour(key), { size: 17, fill: 0x9fe0ff }));
         lb.setEnabled(lv < MAX_LEVEL);
+        // しずくがあるときは、ボタンをふわふわ光らせて目立たせる
+        if (lv < MAX_LEVEL && this.save.drops > 0) this.tweens.add({ targets: lb, scale: 1.06, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
         this.drawGauge(key);
       }
       // 能力の数字（レベルのぶん強くなっている）

@@ -37,7 +37,7 @@ export class MenuScene extends Phaser.Scene {
 
     // 下のボタン
     const save = this.save;
-    button(this, 190, 676, 300, 66, '🃏 デッキ編成', () => this.scene.start('deck'), { size: 26, fill: 0xffd36a });
+    button(this, 190, 676, 300, 66, '🃏 デッキ・強化', () => this.scene.start('deck'), { size: 26, fill: 0xffd36a });
     const rankOpen = save.cleared.includes(RANK_UNLOCK_STAGE);
     const tier = tierOf(save.rank.rating);
     button(this, 520, 676, 300, 66, rankOpen ? `⚔ ランク戦（${tier.name}）` : '⚔ ランク戦 🔒', () => {
