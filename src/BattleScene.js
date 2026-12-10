@@ -3,7 +3,7 @@ import { W, H, STAGES, stageBg } from './backgrounds.js';
 import { UNITS, ENEMIES, BATTLE_STAGES, RULES, BUILDINGS, COMMON_CARDS, HAND_FROM_DECK, HAND_FROM_COMMON, cardInfo, cardText, MONSTERS, AIR_BUILDS, maxLv, levelPower, MAX_LEVEL, expToNext, CHAPTERS, DROP, FEATURES, BUILD_UNLOCK, reachOf, featureOpen, buildOpen, cardShort } from './data.js';
 import { Unit, LANE_Y, canHit } from './Unit.js';
 import { loadSave, writeSave, addUnit, battleDeck, battleLevels, addExp, unitLevel } from './save.js';
-import { text, brush, button, cardIcon, makeCard, panel, drawLacquer, INK, WASHI, KIN, SHU } from './ui.js';
+import { text, textJa, brush, button, cardIcon, makeCard, panel, drawLacquer, INK, WASHI, KIN, SHU } from './ui.js';
 import { tierOf, ratingDelta, aiSkill } from './rank.js';
 import { sendPlayer } from './rankApi.js';
 
@@ -154,7 +154,7 @@ export class BattleScene extends Phaser.Scene {
       add(text(this, W / 2, 168, '新しいしくみ', 18, '#d8c8a8').setOrigin(0.5));
       add(brush(this, W / 2, 210, it.title, 40, KIN).setOrigin(0.5));
       this.introPic(it.pic, W / 2 - 230, 360).forEach(add);
-      add(text(this, W / 2 - 90, 280, it.lines.join('\n'), 19, WASHI, { lineSpacing: 10, wordWrap: { width: 440, useAdvancedWrap: true } }));
+      add(textJa(this, W / 2 - 90, 280, it.lines.join('\n'), 19, WASHI, 440, { lineSpacing: 10 }));
       add(button(this, W / 2, 500, 220, 64, k < items.length - 1 ? 'つぎへ' : 'わかった', () => (++k < items.length ? page() : end()), { size: 24, fill: 0xffd36a }));
       if (items.length > 1) add(text(this, W / 2 + 330, 520, `${k + 1}/${items.length}`, 16, '#d8c8a8').setOrigin(1, 0.5));
     };

@@ -3,7 +3,7 @@ import { sfx } from './sfx.js';
 import { W, H } from './backgrounds.js';
 import { UNITS, BUILDINGS, BASE_UNITS, BATTLE_STAGES, SHOP_PRICES, DECK_SIZE, UNIT_TEXT, EVO_LEVEL, MAX_LEVEL, evoPrice, expToNext, levelPower, DIST, SPEED, DROP, BUILD_UNLOCK, reachOf, buildOpen, CHAPTERS } from './data.js';
 import { loadSave, writeSave, addUnit, unitLevel, addExp } from './save.js';
-import { text, brush, button, panel, makeCard, WASHI, KIN, SHU } from './ui.js';
+import { text, textJa, brush, button, panel, makeCard, WASHI, KIN, SHU } from './ui.js';
 
 const TABS = [
   { key: 'all', name: 'すべて' },
@@ -212,7 +212,7 @@ export class DeckScene extends Phaser.Scene {
         add(text(this, sx, sy, a, 16, '#d8c8a8'));
         add(text(this, sx + 190, sy, `${b}`, 18, WASHI, { fontStyle: 'bold' }).setOrigin(1, 0));
       });
-      add(text(this, x0, DET.y + 298, `${desc}（${def.note}）`, 16, WASHI, { wordWrap: { width: DET.w - 48, useAdvancedWrap: true } }));
+      add(textJa(this, x0, DET.y + 298, `${desc}（${def.note}）`, 16, WASHI, DET.w - 48));
       // ボタン
       const by = DET.y + DET.h - 44;
       if (!owned) {
@@ -237,9 +237,9 @@ export class DeckScene extends Phaser.Scene {
       add(brush(this, DET.x + 180, DET.y + 30, b.name, 32, KIN));
       add(text(this, DET.x + 182, DET.y + 76, b.air ? '【防衛】風船で空に浮かぶ' : '【施設】城の後ろに建てる', 16, WASHI));
       add(text(this, DET.x + 182, DET.y + 104, `建てる 妖力${b.cost[0]}　最大 Lv${b.lv.length}`, 16, KIN));
-      add(text(this, x0, DET.y + 196, b.note, 18, WASHI, { wordWrap: { width: DET.w - 48, useAdvancedWrap: true } }));
-      add(text(this, x0, DET.y + 270, `強化の妖力：${b.cost.slice(1).map((c, i) => `Lv${i + 2}:${c}`).join('　')}`, 15, '#d8c8a8', { wordWrap: { width: DET.w - 48, useAdvancedWrap: true } }));
-      add(text(this, x0, DET.y + 320, '建てたカードは「強化」カードに変わり、バトルの中でレベルアップする。', 15, '#d8c8a8', { wordWrap: { width: DET.w - 48, useAdvancedWrap: true } }));
+      add(textJa(this, x0, DET.y + 196, b.note, 18, WASHI, DET.w - 48));
+      add(textJa(this, x0, DET.y + 270, `強化の妖力：${b.cost.slice(1).map((c, i) => `Lv${i + 2}:${c}`).join('　')}`, 15, '#d8c8a8', DET.w - 48));
+      add(textJa(this, x0, DET.y + 320, '建てたカードは「強化」カードに変わり、バトルの中でレベルアップする。', 15, '#d8c8a8', DET.w - 48));
       const inDeck = this.save.deck.includes(key);
       if (owned) add(button(this, cx, DET.y + DET.h - 44, 260, 56, inDeck ? 'デッキから外す' : 'デッキに入れる', () => this.toggle(key), { size: 20, fill: inDeck ? undefined : 0xffd36a }));
       else add(text(this, cx, DET.y + DET.h - 44, this.buildWhen(key), 16, KIN, { align: 'center' }).setOrigin(0.5));

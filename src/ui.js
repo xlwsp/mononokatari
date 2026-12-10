@@ -14,6 +14,37 @@ export function text(scene, x, y, str, size = 24, color = INK, extra = {}) {
   return scene.add.text(x, y, str, { fontFamily: FONT, fontSize: `${size}px`, color, ...extra });
 }
 
+/** 行の頭に来てはいけない文字（句読点・閉じかっこ・小さい文字など） */
+const NO_HEAD = '、。，．・：；？！）」』】〉》〕］｝ー…ぁぃぅぇぉっゃゅょァィゥェォッャュョ%）)]}.,!?';
+/**
+ * 日本語を、行の頭に「。」や「）」が来ないように折り返した文字にする（禁則処理）。
+ * width をこえる行で切り、次の文字が NO_HEAD なら、その文字までは前の行に入れる
+ */
+export function wrapJa(scene, str, size, width, extra = {}) {
+  const probe = text(scene, 0, 0, '', size, '#ffffff', extra);
+  const ctx = probe.context;
+  probe.style.syncFont(probe.canvas, ctx);
+  const out = [];
+  for (const para of String(str).split('\n')) {
+    let line = '';
+    for (const ch of para) {
+      if (line && ctx.measureText(line + ch).width > width && !NO_HEAD.includes(ch)) {
+        out.push(line);
+        line = '';
+      }
+      line += ch;
+    }
+    out.push(line);
+  }
+  probe.destroy();
+  return out.join('\n');
+}
+
+/** 折り返しつきの日本語の文（禁則処理つき） */
+export function textJa(scene, x, y, str, size, color, width, extra = {}) {
+  return text(scene, x, y, wrapJa(scene, str, size, width, extra), size, color, extra);
+}
+
 /** 筆文字（見出し・ボタン・大事な数字） */
 export function brush(scene, x, y, str, size = 28, color = WASHI, extra = {}) {
   return scene.add.text(x, y, str, { fontFamily: BRUSH, fontSize: `${size}px`, color, stroke: '#000000', strokeThickness: Math.max(2, size / 9), ...extra });

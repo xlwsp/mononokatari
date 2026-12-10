@@ -1,7 +1,7 @@
 // 遊び方（絵つきで1ページずつ説明する）。メニューの「遊び方」と、はじめて遊ぶときに出る
 import { W, H } from './backgrounds.js';
 import { cardInfo, cardText } from './data.js';
-import { text, brush, button, cardIcon, panel, WASHI, KIN, SHU } from './ui.js';
+import { text, textJa, brush, button, cardIcon, makeCard, panel, WASHI, KIN, SHU } from './ui.js';
 
 const PX = 70; // 説明の板
 const PY = 92;
@@ -75,10 +75,17 @@ export class HowToScene extends Phaser.Scene {
   }
 
   /** 右側の説明（・で始まる行の集まり）。強調したいところは「」で */
-  lines(list, y = PY + 100) {
-    for (const l of list) {
-      const t = this.put(text(this, TX, y, l, 21, WASHI, { wordWrap: { width: PX + PW - TX - 30, useAdvancedWrap: true }, lineSpacing: 4 }));
-      y += t.height + 14;
+  /** 右がわの説明文。板からはみ出すときは、文字を小さくしておさめる */
+  lines(list, y0 = PY + 100) {
+    for (const size of [21, 19, 17, 15]) {
+      let y = y0;
+      const made = list.map((l) => {
+        const t = this.put(textJa(this, TX, y, l, size, WASHI, PX + PW - TX - 30, { lineSpacing: 4 }));
+        y += t.height + 14;
+        return t;
+      });
+      if (y <= PY + PH - 16 || size === 15) return;
+      made.forEach((t) => t.destroy());
     }
   }
 
@@ -106,20 +113,9 @@ export class HowToScene extends Phaser.Scene {
   }
 
   /** バトルと同じカード（わく・コスト・名前・絵・説明） */
+  /** カード1枚（バトルやデッキ編成と同じ見た目） */
   card(x, y, key, scale = 1) {
-    const info = cardInfo(key);
-    const w = 120 * scale;
-    const h = 140 * scale;
-    const frame = { unit: 'card_unit', build: 'card_build', common: 'card_common' }[info.kind];
-    const c = this.put(this.add.container(x, y));
-    c.add(this.add.image(0, 0, frame).setDisplaySize(w, h));
-    c.add(cardIcon(this, key, 0, -10 * scale, 46 * scale, info));
-    c.add(text(this, -w / 2 + 0.176 * w, -h / 2 + 0.152 * h, `${info.cost}`, 17 * scale, '#ffffff', { fontStyle: 'bold' }).setOrigin(0.5));
-    const nm = info.name;
-    c.add(text(this, 0.095 * w, -h / 2 + 0.152 * h, nm, (nm.length > 6 ? 10 : nm.length > 4 ? 12 : 14) * scale, '#ffffff', { fontStyle: 'bold' }).setOrigin(0.5));
-    const [role, desc] = cardText(key);
-    c.add(text(this, -w / 2 + 8 * scale, h * 0.165, `【${role}】\n${desc}`, 10 * scale, '#ffffff', { wordWrap: { width: w - 14 * scale, useAdvancedWrap: true }, lineSpacing: -2 }));
-    return c;
+    return this.put(makeCard(this, x, y, key, scale));
   }
 
   arrow(x0, y0, x1, y1, color = 0xf4dc95) {
@@ -185,7 +181,7 @@ export class HowToScene extends Phaser.Scene {
     this.tweens.add({ targets: hand, y: oy - 56, alpha: 0.4, duration: 400, yoyo: true, repeat: -1 });
     this.label(PX + 480, oy, '自動で集まる！', KIN, 20);
     this.lines([
-      'カードを使うには「妖力」がいる。時間でたまって、2.5秒で1ふえる。',
+      'カードを使うには「妖力」がいる。妖力は時間でたまる（はじめは2.5秒で1）。カードの待ち時間とは別のもの。',
       'ためられるのは15まで（妖力ポンプを建てると、もっと速く・多く）。',
       '敵をたおすと、青い妖力の玉が落ちることがある。落ちた玉は、自動で妖力に集まるよ。',
       '夜は少しだけ速くたまるよ。',
@@ -376,10 +372,10 @@ export class HowToScene extends Phaser.Scene {
     this.img('castle_skin2', PX + 500, PY + 400, 90);
     this.label(PX + 500, PY + 425, '城の見た目も変えられる', WASHI, 15);
     this.lines([
-      '「デッキ編成」で、カード（妖怪と建物）を10枚までえらぶ。タブで種類ごとに見られる。カードをドラッグして、デッキに入れる・外す・並びかえができる。妖怪は1体以上入れてね。',
-      '地図のステージをクリアすると先へ進める。平安から戦国・江戸…と時代をめぐって、最後はあの世へ！新しい仲間が増えることもある。',
-      'はじめに「💧月のしずく」を1000もらえる。ストーリーで勝つともっともらえる。',
-      'デッキ編成で妖怪をえらんで「レベル強化」→ 出てきた画面で「長押しで強化」を押しつづけると、しずくが流れこんでゲージがたまり、レベルアップ！Lv10になると、小判で進化（もっと強い姿）できる。',
+      '「デッキ・強化」で、妖怪と建物を10枚までえらぶ。カードはドラッグで出し入れできる。',
+      '地図のステージをクリアすると先へ進む。時代をめぐって、最後はあの世へ。',
+      '「月のしずく」でレベル強化。長押しでゲージがたまって、レベルアップ。',
+      'Lv10からは小判で進化できる（使う妖力は2ふえる）。',
     ]);
   }
 }
