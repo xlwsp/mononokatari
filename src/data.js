@@ -57,11 +57,27 @@ export const UNIT_TEXT = {
   suzune: ['シューター', '移動が速く、初撃が強力。'], nejimaru: ['シューター', '高速で射撃し、死亡時に自爆する。'],
   uroko: ['シューター', '毒で敵にダメージを与え、足を遅くする。'],
 };
+/** カードに書く短い説明（1行） */
+export const UNIT_SHORT = {
+  kohaku: '連続攻撃', hakua: '範囲で敵を遅く', komori: '体力が多い', kodama: '会心の一撃', gekomaru: '倒すと回復',
+  sinonome: '味方を回復', kuroro: '妖力を多く得る', tomosibi: '爆発攻撃', rangyo: 'だんだん強く', maimai: '自分で回復',
+  suzune: '速い・初撃が強い', nejimaru: '速射・最後に自爆', uroko: '毒で足止め',
+};
+export const COMMON_SHORT = { c_atk: '味方の攻撃+10%', c_hp: '味方の体力+15%', c_repair: '城を少し回復', c_rush: '10秒 速くなる', c_bind: '敵を3秒止める' };
 /** カードの説明 [見出し, 本文] */
 export function cardText(key) {
   if (UNITS[key]) return UNIT_TEXT[UNITS[key].base ?? key];
   if (BUILDINGS[key]) return [BUILDINGS[key].air ? '防衛' : '施設', BUILDINGS[key].note];
   return ['特殊', COMMON_CARDS[key]?.note ?? ''];
+}
+/** カードに書く [見出し, 短い説明] */
+export function cardShort(key) {
+  if (UNITS[key]) {
+    const b = UNITS[key].base ?? key;
+    return [UNIT_TEXT[b][0], UNIT_SHORT[b]];
+  }
+  if (BUILDINGS[key]) return [BUILDINGS[key].air ? '防衛' : '施設', BUILDINGS[key].short];
+  return ['特殊', COMMON_SHORT[key] ?? ''];
 }
 for (const k of BASE_UNITS) UNITS[UNITS[k].evo].base = k;
 export const evoPrice = (key) => UNITS[key].cost * 200; // 小判
@@ -188,6 +204,21 @@ export const EVO_LEVEL = 10;
 export const LEVEL_BONUS = 0.08; // 1レベルごとに体力・攻撃 +8%
 export const expToNext = (lv) => 40 + lv * 30; // その レベル → 次 に必要な経験値
 export const levelPower = (lv) => 1 + (Math.max(1, lv) - 1) * LEVEL_BONUS;
+
+// ---------- しくみの解放 ----------
+// はじめから全部は出さない。ステージを進むと、しくみが1つずつ使えるようになる（at = そのステージ番号から）
+export const FEATURES = [
+  { key: 'build', at: 1, name: '建物', lines: ['城の後ろに建物が建てられるようになった。', '風船バリスタは空と地上の敵を撃つ。妖力ポンプは妖力を速く・多くためる。', '建てたカードは「強化」カードに変わる。'] },
+  { key: 'flags', at: 2, name: '旗と陣地', lines: ['旗を通ると、そこまでが自分の陣地（緑）になる。', '陣地の中では、味方の妖怪が速く動ける。', '敵に通られると、旗は紫になる。'] },
+  { key: 'common', at: 3, name: '共通カード', lines: ['手札の右の2枚に、だれでも使える共通カードが出るようになった。', '攻撃強化・城の修理など、ここぞというときに使おう。', 'いらない手札は「引き直し」で変えられる。'] },
+  { key: 'night', at: 4, name: '昼と夜', lines: ['昼と夜が入れかわるようになった。', '夜は百鬼夜行が強くなり、新しく建物を建てられない。', '夕方のうちに建てておこう。'] },
+];
+// 建物は、はじめは2つ。第一章で5つまで増え、残りは第二章で1つずつ
+export const BUILD_UNLOCK = { ballista: 1, spring: 1, cannon: 5, toy: 7, obake: 9, kama: 12, hive: 13, egg: 14, radio: 15, giant: 16, lamp: 17, dojo: 18, shrine: 19 };
+/** どこまで進んだか（まだクリアしていない一番前のステージ番号） */
+export const reachOf = (cleared) => (cleared?.length ? Math.max(...cleared) + 1 : 0);
+export const featureOpen = (reach, key) => reach >= (FEATURES.find((f) => f.key === key)?.at ?? 0);
+export const buildOpen = (reach, key) => reach >= (BUILD_UNLOCK[key] ?? 0);
 
 // ---------- 第二章から最終章：時代をめぐる旅 ----------
 // 百鬼夜行の親玉が「時のすきま」からにげて、いろいろな時代にあらわれる。平安 → 戦国 → 江戸 → 明治・大正 → 現代 → 未来 → あの世

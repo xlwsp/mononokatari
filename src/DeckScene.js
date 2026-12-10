@@ -1,7 +1,7 @@
 // デッキ編成：タブでしぼりこみ → 大きなカードの一覧 → 右に くわしい説明 → 下にデッキ10枠
 import { sfx } from './sfx.js';
 import { W, H } from './backgrounds.js';
-import { UNITS, BUILDINGS, BASE_UNITS, BATTLE_STAGES, SHOP_PRICES, DECK_SIZE, UNIT_TEXT, EVO_LEVEL, MAX_LEVEL, evoPrice, expToNext, levelPower, DIST, SPEED, DROP } from './data.js';
+import { UNITS, BUILDINGS, BASE_UNITS, BATTLE_STAGES, SHOP_PRICES, DECK_SIZE, UNIT_TEXT, EVO_LEVEL, MAX_LEVEL, evoPrice, expToNext, levelPower, DIST, SPEED, DROP, BUILD_UNLOCK, reachOf, buildOpen, CHAPTERS } from './data.js';
 import { loadSave, writeSave, addUnit, unitLevel, addExp } from './save.js';
 import { text, brush, button, panel, makeCard, WASHI, KIN, SHU } from './ui.js';
 
@@ -82,7 +82,14 @@ export class DeckScene extends Phaser.Scene {
   }
 
   owned(key) {
-    return !!BUILDINGS[key] || this.save.owned.includes(key);
+    if (BUILDINGS[key]) return buildOpen(reachOf(this.save.cleared), key); // 建物はステージを進むと使える
+    return this.save.owned.includes(key);
+  }
+
+  /** まだ使えない建物：どこまで進めば使えるか */
+  buildWhen(key) {
+    const sd = BATTLE_STAGES[(BUILD_UNLOCK[key] ?? 1) - 1];
+    return `「${sd?.area ?? ''} ${sd?.name ?? ''}」をクリアすると使える`;
   }
 
   /** 進化していたら進化後のキー */
@@ -234,7 +241,8 @@ export class DeckScene extends Phaser.Scene {
       add(text(this, x0, DET.y + 270, `強化の妖力：${b.cost.slice(1).map((c, i) => `Lv${i + 2}:${c}`).join('　')}`, 15, '#d8c8a8', { wordWrap: { width: DET.w - 48, useAdvancedWrap: true } }));
       add(text(this, x0, DET.y + 320, '建てたカードは「強化」カードに変わり、バトルの中でレベルアップする。', 15, '#d8c8a8', { wordWrap: { width: DET.w - 48, useAdvancedWrap: true } }));
       const inDeck = this.save.deck.includes(key);
-      add(button(this, cx, DET.y + DET.h - 44, 260, 56, inDeck ? 'デッキから外す' : 'デッキに入れる', () => this.toggle(key), { size: 20, fill: inDeck ? undefined : 0xffd36a }));
+      if (owned) add(button(this, cx, DET.y + DET.h - 44, 260, 56, inDeck ? 'デッキから外す' : 'デッキに入れる', () => this.toggle(key), { size: 20, fill: inDeck ? undefined : 0xffd36a }));
+      else add(text(this, cx, DET.y + DET.h - 44, this.buildWhen(key), 16, KIN, { align: 'center' }).setOrigin(0.5));
     }
   }
 
@@ -461,7 +469,7 @@ export class DeckScene extends Phaser.Scene {
     const pr = this.press;
     if (!this.owned(pr.key)) {
       pr.mode = 'none';
-      return this.say('まだ仲間になっていないよ');
+      return this.say(BUILDINGS[pr.key] ? 'まだ使えない建物だよ' : 'まだ仲間になっていないよ');
     }
     pr.mode = 'drag';
     if (this.sel !== pr.key) {
@@ -536,7 +544,7 @@ export class DeckScene extends Phaser.Scene {
   // ---------- 操作 ----------
   toggle(key) {
     const save = this.save;
-    if (!this.owned(key)) return this.say('まだ仲間になっていないよ');
+    if (!this.owned(key)) return this.say(BUILDINGS[key] ? 'まだ使えない建物だよ' : 'まだ仲間になっていないよ');
     const i = save.deck.indexOf(key);
     if (i >= 0) {
       if (UNITS[key] && save.deck.filter((k) => UNITS[k]).length <= 1) return this.say('妖怪は1体以上入れてね');

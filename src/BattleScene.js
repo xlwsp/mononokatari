@@ -1,9 +1,9 @@
 import { sfx } from './sfx.js';
 import { W, H, STAGES, stageBg } from './backgrounds.js';
-import { UNITS, ENEMIES, BATTLE_STAGES, RULES, BUILDINGS, COMMON_CARDS, HAND_FROM_DECK, HAND_FROM_COMMON, cardInfo, cardText, MONSTERS, AIR_BUILDS, maxLv, levelPower, MAX_LEVEL, expToNext, CHAPTERS, DROP } from './data.js';
+import { UNITS, ENEMIES, BATTLE_STAGES, RULES, BUILDINGS, COMMON_CARDS, HAND_FROM_DECK, HAND_FROM_COMMON, cardInfo, cardText, MONSTERS, AIR_BUILDS, maxLv, levelPower, MAX_LEVEL, expToNext, CHAPTERS, DROP, FEATURES, BUILD_UNLOCK, reachOf, featureOpen, buildOpen, cardShort } from './data.js';
 import { Unit, LANE_Y, canHit } from './Unit.js';
 import { loadSave, writeSave, addUnit, battleDeck, battleLevels, addExp, unitLevel } from './save.js';
-import { text, brush, button, cardIcon, panel, drawLacquer, INK, WASHI, KIN, SHU } from './ui.js';
+import { text, brush, button, cardIcon, makeCard, panel, drawLacquer, INK, WASHI, KIN, SHU } from './ui.js';
 import { tierOf, ratingDelta, aiSkill } from './rank.js';
 import { sendPlayer } from './rankApi.js';
 
@@ -51,6 +51,11 @@ export class BattleScene extends Phaser.Scene {
     this.adWait = false; // ゲームコレクション（mononokatari.com）の広告を待っているあいだ
     this.auto = data.auto;
     this.skin = data.skin ?? loadSave().skin ?? 'castle_default';
+    // しくみの解放：どこまで進んだかで、使えるしくみ・建物が決まる（data.js の FEATURES・BUILD_UNLOCK）
+    this.reach = this.rank ? 999 : Math.max(reachOf(loadSave().cleared), this.stageIndex);
+    this.feat = Object.fromEntries(FEATURES.map((f) => [f.key, featureOpen(this.reach, f.key)]));
+    this.deck = (this.deck ?? []).filter((k) => !BUILDINGS[k] || buildOpen(this.reach, k));
+    this.followPause = 0; // 画面を自分で動かしたら、しばらく自動で追いかけない
   }
 
   create() {
@@ -94,7 +99,7 @@ export class BattleScene extends Phaser.Scene {
     if (this.rank) this.drawBuildArea(this.sides.enemy);
 
     // 旗
-    this.flags = FLAG_XS.map((x, i) => this.makeFlag(x, i));
+    this.flags = this.feat.flags ? FLAG_XS.map((x, i) => this.makeFlag(x, i)) : []; // 旗はステージ3から
     this.redrawArea();
 
     this.makeUI();
@@ -108,8 +113,74 @@ export class BattleScene extends Phaser.Scene {
     const startTut = () => { if (sd.tutorial && !this.tut) this.setupTutorial(); };
     let seen = false;
     try { seen = localStorage.getItem('tourSeen') === '1'; } catch (e) { /* 無視 */ }
-    if (!seen) this.time.delayedCall(600, () => this.runTour(startTut));
-    else startTut();
+    const afterIntro = () => (seen ? startTut() : this.time.delayedCall(300, () => this.runTour(startTut)));
+    // このステージから使えるようになったしくみ・建物があれば、まず絵つきで紹介する
+    const news = this.newThings();
+    if (news.length) this.time.delayedCall(500, () => this.showIntro(news, afterIntro));
+    else afterIntro();
+  }
+
+  /** このステージ（はじめて遊ぶとき）で新しく使えるようになるもの */
+  newThings(stage = this.stageIndex) {
+    if (this.rank || this.auto) return [];
+    const items = FEATURES.filter((f) => f.at === stage).map((f) => ({ title: f.name, lines: f.lines, pic: f.key }));
+    for (const [k, at] of Object.entries(BUILD_UNLOCK)) {
+      if (at !== stage || FEATURES.some((f) => f.key === 'build' && f.at === stage)) continue;
+      const b = BUILDINGS[k];
+      items.push({ title: `新しい建物「${b.name}」`, lines: [b.note, 'デッキに空きがあれば、自動で入っている。'], pic: k });
+    }
+    return items;
+  }
+
+  /** 新しいしくみの紹介（漆の板に、絵と短い説明）。見ているあいだはバトルを止める */
+  showIntro(items, onEnd) {
+    if (loadSave().cleared.includes(this.stageIndex)) return onEnd?.(); // 2回目からは出さない
+    const D = 700;
+    const objs = [];
+    const add = (o) => (objs.push(fix(o.setDepth(D))), o);
+    let k = 0;
+    const end = () => {
+      objs.forEach((o) => o.destroy());
+      this.tour = null;
+      onEnd?.();
+    };
+    this.tour = { end };
+    const page = () => {
+      objs.forEach((o) => o.destroy());
+      objs.length = 0;
+      const it = items[k];
+      add(this.add.rectangle(W / 2, H / 2, W, H, 0x05030c, 0.6).setInteractive());
+      add(panel(this, W / 2 - 380, 130, 760, 420));
+      add(text(this, W / 2, 168, '新しいしくみ', 18, '#d8c8a8').setOrigin(0.5));
+      add(brush(this, W / 2, 210, it.title, 40, KIN).setOrigin(0.5));
+      this.introPic(it.pic, W / 2 - 230, 360).forEach(add);
+      add(text(this, W / 2 - 90, 280, it.lines.join('\n'), 19, WASHI, { lineSpacing: 10, wordWrap: { width: 440, useAdvancedWrap: true } }));
+      add(button(this, W / 2, 500, 220, 64, k < items.length - 1 ? 'つぎへ' : 'わかった', () => (++k < items.length ? page() : end()), { size: 24, fill: 0xffd36a }));
+      if (items.length > 1) add(text(this, W / 2 + 330, 520, `${k + 1}/${items.length}`, 16, '#d8c8a8').setOrigin(1, 0.5));
+    };
+    page();
+  }
+
+  /** 紹介の絵 */
+  introPic(pic, x, y) {
+    const out = [];
+    if (pic === 'build') out.push(makeCard(this, x - 66, y, 'ballista', 1), makeCard(this, x + 66, y, 'spring', 1));
+    else if (pic === 'common') out.push(makeCard(this, x - 66, y, 'c_atk', 1), makeCard(this, x + 66, y, 'c_repair', 1));
+    else if (pic === 'flags') {
+      for (const [t, dx] of [['flag_green', -60], ['flag_purple', 60]]) {
+        const im = this.add.image(x + dx, y + 70, t).setOrigin(0.5, 1);
+        out.push(im.setScale(150 / im.height));
+      }
+    } else if (pic === 'night') {
+      // 三日月と星
+      const g = this.add.graphics();
+      g.fillStyle(0xf4dc95, 1).fillCircle(x, y - 10, 60);
+      g.fillStyle(0x2a1110, 1).fillCircle(x + 28, y - 28, 54);
+      g.fillStyle(0xf4dc95, 0.8);
+      for (const [sx, sy, r] of [[-80, -70, 4], [70, 40, 3], [-60, 60, 3], [90, -60, 2.5]]) g.fillCircle(x + sx, y + sy, r);
+      out.push(g);
+    } else out.push(makeCard(this, x, y, pic, 1.3));
+    return out;
   }
 
   // ---------- 遊び方（実際の画面の上で、指さしながら10秒くらい） ----------
@@ -120,8 +191,8 @@ export class BattleScene extends Phaser.Scene {
     const steps = [
       { r: { x: v0.c.x - v0.w / 2, y: v0.c.y - v0.h / 2, w: v4.c.x - v0.c.x + v0.w, h: v0.h }, text: 'カードをタップして、妖怪を召喚したり、建物を建てる' },
       { r: { x: 18, y: PANEL_Y + 14, w: 154, h: 100 }, text: '妖力（ようりょく）。時間でたまって、カードに使う' },
-      { r: { x: MM.x - 8, y: MM.y - 8, w: MM.w + 16, h: MM.h + 16 }, drag: true, text: '画面をドラッグするか、上の地図をタップして、見る場所を変える' },
-      { r: { x: W / 2 - 150, y: 8, w: 300, h: 74 }, text: '昼と夜が入れかわる。夜は敵が強くなる！' },
+      { r: { x: MM.x - 8, y: MM.y - 8, w: MM.w + 16, h: MM.h + 16 }, drag: true, text: '画面は味方の先頭を自動で追いかける。ドラッグや上の地図でも見られる' },
+      ...(this.feat.night ? [{ r: { x: W / 2 - 150, y: 8, w: 300, h: 74 }, text: '昼と夜が入れかわる。夜は敵が強くなる！' }] : []),
       { r: { x: MM.x + MM.w + 8, y: MM.y - 12, w: 150, h: MM.h + 24 }, text: '敵の城の体力を0にしたら勝ち！' },
     ];
     const dim = fix(this.add.graphics().setDepth(D));
@@ -347,8 +418,25 @@ export class BattleScene extends Phaser.Scene {
     this.keys = this.input.keyboard?.addKeys('LEFT,RIGHT,A,D');
   }
 
+  /** 自分で画面を動かした（しばらく自動で追いかけない） */
   scrollTo(x) {
+    this.followPause = 3;
     this.cameras.main.scrollX = Phaser.Math.Clamp(x, 0, WORLD_W - W);
+  }
+
+  /** 画面が味方の先頭を自動で追いかける。敵が城にせまったら城のほうを見る */
+  follow(realDt) {
+    if (this.drag || this.mmDrag) return;
+    if (this.followPause > 0) return void (this.followPause -= realDt);
+    const cam = this.cameras.main;
+    const mine = this.sides.player.units.filter((u) => u.alive);
+    const foes = this.sides.enemy.units.filter((u) => u.alive);
+    const front = mine.length ? Math.max(...mine.map((u) => u.x)) : PLAYER_CASTLE_X;
+    const foeNear = foes.length ? Math.min(...foes.map((u) => u.x)) : WORLD_W;
+    let target = front - W * 0.45; // 先頭より少し前（敵が来るほう）まで見えるように
+    if (foeNear < PLAYER_CASTLE_X + 450) target = PLAYER_CASTLE_X - 260; // 城がピンチ
+    target = Phaser.Math.Clamp(target, 0, WORLD_W - W);
+    cam.scrollX += (target - cam.scrollX) * Math.min(1, realDt * 1.8);
   }
 
   inMinimap(p) {
@@ -361,10 +449,11 @@ export class BattleScene extends Phaser.Scene {
 
   updateCamera(realDt) {
     const k = this.keys;
-    if (!k) return;
+    if (!k) return this.follow(realDt);
     const v = 900 * realDt;
     if (k.LEFT.isDown || k.A.isDown) this.scrollTo(this.cameras.main.scrollX - v);
     if (k.RIGHT.isDown || k.D.isDown) this.scrollTo(this.cameras.main.scrollX + v);
+    this.follow(realDt);
   }
 
   /** 上の小さい地図：占領エリア・旗・妖怪・今見ているところ */
@@ -770,13 +859,13 @@ export class BattleScene extends Phaser.Scene {
   newHand(side) {
     const pool = side.deck.filter((k) => !(BUILDINGS[k] && side.lv[k] >= maxLv(k)));
     const pick = (arr, n) => Phaser.Utils.Array.Shuffle([...arr]).slice(0, n);
-    side.hand = [...pick(pool, HAND_FROM_DECK).map((k) => ({ key: k, deck: true })), ...pick(Object.keys(COMMON_CARDS), HAND_FROM_COMMON).map((k) => ({ key: k, deck: false }))];
+    // 共通カードがまだ使えないあいだは、5枚ともデッキから
+    const common = side.name !== 'player' || this.feat.common;
+    side.hand = [...pick(pool, common ? HAND_FROM_DECK : HAND_FROM_DECK + HAND_FROM_COMMON).map((k) => ({ key: k, deck: true })), ...(common ? pick(Object.keys(COMMON_CARDS), HAND_FROM_COMMON) : []).map((k) => ({ key: k, deck: false }))];
     if (side.name === 'player' && this.tut?.force) {
       const k = this.tut.force;
       this.tut.force = null;
-      side.hand[0] = { key: k, deck: true };
-      side.hand = side.hand.filter((c, i) => i === 0 || c.key !== k);
-      while (side.hand.length < 5) side.hand.splice(HAND_FROM_DECK - 1, 0, { key: pick(pool.filter((p) => !side.hand.some((c) => c.key === p)), 1)[0] ?? 'c_atk', deck: false });
+      side.hand = [{ key: k, deck: true }, ...side.hand.filter((c) => c.key !== k)].slice(0, 5);
     }
     if (side.name === 'player') this.drawHand(side);
   }
@@ -897,9 +986,9 @@ export class BattleScene extends Phaser.Scene {
     this.moneyBar = this.add.graphics().setDepth(D); // 次の1がたまるまでのゲージ
 
     // 手札5枚
-    this.cardViews = [0, 1, 2, 3, 4].map((i) => this.makeCardView(i, 300 + i * 148 + (i >= HAND_FROM_DECK ? 22 : 0), PANEL_Y + 74));
+    this.cardViews = [0, 1, 2, 3, 4].map((i) => this.makeCardView(i, 300 + i * 148 + (this.feat.common && i >= HAND_FROM_DECK ? 22 : 0), PANEL_Y + 74));
     const labels = [];
-    this.rerollBtn = button(this, 1180, PANEL_Y + 74, 150, 84, '', () => this.reroll(this.sides.player), { size: 18 }).setDepth(D);
+    this.rerollBtn = button(this, 1180, PANEL_Y + 74, 150, 84, '', () => this.reroll(this.sides.player), { size: 18 }).setDepth(D).setVisible(this.feat.common); // 引き直しは共通カードと一緒に
 
     // 上：昼夜・残り時間・速さ・やめる
     this.dayText = brush(this, W / 2, 10, '', 28, WASHI).setOrigin(0.5, 0).setDepth(D);
@@ -970,9 +1059,11 @@ export class BattleScene extends Phaser.Scene {
       const cost = text(this, -w / 2 + 0.176 * w, -hh / 2 + 0.152 * hh, `${card.cost}`, 17, '#ffffff', { fontStyle: 'bold' }).setOrigin(0.5);
       const nm = card.name;
       const name = text(this, 0.095 * w, -hh / 2 + 0.152 * hh, nm, nm.length > 6 ? 10 : nm.length > 4 ? 12 : 14, '#ffffff', { fontStyle: 'bold' }).setOrigin(0.5);
-      const [role, desc] = card.kind === 'up' ? ['強化', `${BUILDINGS[h.key].name} ${card.note}`] : cardText(h.key);
-      const body = text(this, -w / 2 + 8, hh * 0.165, `【${role}】\n${desc}`, 10, '#ffffff', { wordWrap: { width: w - 14, useAdvancedWrap: true }, lineSpacing: -2 }).setOrigin(0, 0);
-      const parts = [icon, cost, name, body];
+      const [role, desc] = card.kind === 'up' ? ['強化', card.note] : cardShort(h.key);
+      const roleT = text(this, 0, hh * 0.2, role, 11, '#f4dc95', { fontStyle: 'bold' }).setOrigin(0.5);
+      const body = text(this, 0, hh * 0.35, desc, 13, '#ffffff', { fontStyle: 'bold' }).setOrigin(0.5);
+      if (body.width > w - 10) body.setScale((w - 10) / body.width);
+      const parts = [icon, cost, name, roleT, body];
       if (card.kind === 'unit') parts.push(text(this, w / 2 - 8, -hh * 0.27, `Lv${this.levels[h.key] ?? 1}`, 11, KIN, { fontStyle: 'bold', stroke: '#000000', strokeThickness: 3 }).setOrigin(1, 0.5));
       v.c.add([...parts, v.shade]);
       v.parts = parts;
@@ -1117,8 +1208,8 @@ export class BattleScene extends Phaser.Scene {
       if (!side.hand.length && this.elapsed >= side.handAt) this.newHand(side);
     }
 
-    // 昼夜（夜の前に夕方）
-    this.dayTimer -= dt;
+    // 昼夜（夜の前に夕方）。昼と夜はステージ5から
+    if (this.feat.night) this.dayTimer -= dt;
     if (!this.night && this.duskBg && this.dayTimer <= RULES.duskSeconds && !this.duskShown) {
       this.duskShown = true;
       this.tweens.add({ targets: this.duskBg, alpha: 1, duration: 1500 });
@@ -1225,7 +1316,7 @@ export class BattleScene extends Phaser.Scene {
 
   /** 百鬼夜行も施設を建てる（BATTLE_STAGES の builds） */
   enemyBuilds() {
-    const list = this.stageDef.builds ?? [];
+    const list = (this.stageDef.builds ?? []).filter((b) => buildOpen(this.stageIndex, b.key));
     this.buildIdx ??= 0;
     const next = list[this.buildIdx];
     if (!next || this.elapsed < next.at) return;
@@ -1330,7 +1421,7 @@ export class BattleScene extends Phaser.Scene {
     this.rerollBtn.setLabel(`引き直し\n妖力 ${RULES.rerollCost}`);
     this.rerollBtn.setEnabled(p.money >= RULES.rerollCost && p.hand.length > 0);
     const dusk = !this.night && this.dayTimer <= RULES.duskSeconds;
-    this.dayText.setText(`${this.night ? '🌙 夜（建築できない）' : dusk ? '🌇 夕方' : '☀ 昼'}　あと${Math.ceil(this.dayTimer)}秒`);
+    this.dayText.setText(this.feat.night ? `${this.night ? '夜（建てられない）' : dusk ? '夕方' : '昼'}　あと${Math.ceil(this.dayTimer)}秒` : '');
     const left = Math.max(0, this.timeLimit - this.elapsed);
     this.timeText.setText(`残り ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`);
     if (this.rank) this.sides.enemy.castle.label.setText(this.rank.name); // 城の体力は上の地図の横に出す
@@ -1345,15 +1436,12 @@ export class BattleScene extends Phaser.Scene {
   setupTutorial() {
     const cardAt = (i) => ({ x: this.cardViews[i].c.x, y: PANEL_Y - 40 });
     const steps = [
-      { msg: '下の5枚のカードから1枚えらんで使うよ。\nまずは妖怪を召喚しよう！', at: cardAt(0), force: this.deck.find((k) => UNITS[k]), done: () => this.summoned >= 1 },
-      { msg: '使うと、また新しい5枚が出てくる。\n左の3枚はデッキから、右の2枚は共通カード', wait: 7 },
-      { msg: '「建築」カードで城の後ろに建物が建つよ。\n🎈風船バリスタを建ててみよう', at: cardAt(0), force: 'ballista', done: () => this.sides.player.lv.ballista >= 1, giveUp: 30 },
-      { msg: '建てたカードは「強化」カードに変わるよ', wait: 6 },
-      { msg: '旗を通ると、そこまでが自分の陣地（緑）。\n陣地の中では妖怪が速く動ける！', at: { x: FLAG_XS[0], y: LANE_Y - 170, world: true }, wait: 8 },
-      { msg: 'マップは横に長いよ。画面をドラッグするか、\n上の小さい地図をタップして見る場所を変えよう', at: { x: MM.x + MM.w / 2, y: MM.y + 70, up: true }, wait: 9 },
-      { msg: '敵を倒すと妖力が落ちる。\n落ちた妖力は自動で集まるよ！', done: () => this.collected >= 1, giveUp: 30 },
-      { msg: '空を飛ぶ敵には、地上の近くで戦う妖怪は\n攻撃できない。空の妖怪・遠距離・バリスタで！', wait: 9 },
-      { msg: '夜は敵が強くなって、新しく建てられない。\n夕方のうちに建てておこう', at: { x: W / 2, y: 60, up: true }, wait: 8 },
+      // はじめてのバトルは「妖怪を出して戦う」だけ。建物・旗・昼夜は、ステージを進むと1つずつ出てくる
+      { msg: '下のカードから1枚えらんで使うよ。\nまずは妖怪を召喚しよう！', at: cardAt(0), force: this.deck.find((k) => UNITS[k]), done: () => this.summoned >= 1 },
+      { msg: 'カードの左上の数字は、使う妖力。\n妖力は時間でたまっていく', at: { x: 95, y: PANEL_Y - 30 }, wait: 7 },
+      { msg: '使うと、少しして新しいカードが出てくる。\nどんどん妖怪を出そう', wait: 6 },
+      { msg: '敵を倒すと妖力が落ちる。\n落ちた妖力は自動で集まる', done: () => this.collected >= 1, giveUp: 30 },
+      { msg: '画面は味方の先頭を自動で追いかける。\nドラッグすれば好きな場所も見られる', wait: 7 },
       { msg: 'その調子！敵の城をたおそう', wait: 4 },
     ];
     const box = this.add.container(0, 0).setDepth(450);
@@ -1422,7 +1510,8 @@ export class BattleScene extends Phaser.Scene {
     const save = loadSave();
     const reward = win ? this.stageDef.reward : Math.floor(this.stageDef.reward * 0.2);
     save.coins += reward;
-    if (win && !save.cleared.includes(this.stageIndex)) save.cleared.push(this.stageIndex);
+    const firstClear = win && !save.cleared.includes(this.stageIndex);
+    if (firstClear) save.cleared.push(this.stageIndex);
     const newUnit = win && this.stageDef.unlock && addUnit(save, this.stageDef.unlock) ? this.stageDef.unlock : null;
     // 月のしずく（負けても 1/3）。デッキ編成の「レベル強化」で、好きな妖怪に使う
     const drops = Math.round((this.stageDef.drops ?? 180) * (win ? 1 : 1 / 3));
@@ -1446,7 +1535,10 @@ export class BattleScene extends Phaser.Scene {
     text(this, W / 2, 304, `小判 +${reward}（所持 ${save.coins}）`, 26, KIN).setOrigin(0.5).setDepth(D);
     const dropT = text(this, W / 2, 342, `${DROP.icon} ${DROP.name} +${drops}（所持 ${save.drops}）`, 24, '#9fe0ff', { fontStyle: 'bold', stroke: '#000000', strokeThickness: 3 }).setOrigin(0.5).setDepth(D);
     this.tweens.add({ targets: dropT, scale: 1.08, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    text(this, W / 2, 476, 'デッキ編成の「レベル強化」で、好きな妖怪に使えるよ', 16, WASHI).setOrigin(0.5).setDepth(D);
+    // はじめてクリアしたら、つぎのステージから使えるようになるものを知らせる
+    const opens = firstClear ? this.newThings(this.stageIndex + 1).map((it) => it.title.replace(/^新しい建物/, '建物')) : [];
+    if (opens.length) text(this, W / 2, 476, `つぎのステージから：${opens.join('・')}`, 19, KIN, { fontStyle: 'bold', stroke: '#000000', strokeThickness: 3 }).setOrigin(0.5).setDepth(D);
+    else text(this, W / 2, 476, 'デッキ編成の「レベル強化」で、好きな妖怪に使えるよ', 16, WASHI).setOrigin(0.5).setDepth(D);
     const ups = [];
     if (newUnit) {
       const y = ups.length ? 376 : 410;

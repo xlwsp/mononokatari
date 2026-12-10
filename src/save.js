@@ -1,4 +1,4 @@
-import { STARTER_UNITS, UNITS, BUILDINGS, DECK_SIZE, CASTLE_SKINS, MAX_LEVEL, expToNext } from './data.js';
+import { STARTER_UNITS, UNITS, BUILDINGS, DECK_SIZE, CASTLE_SKINS, MAX_LEVEL, expToNext, reachOf, buildOpen } from './data.js';
 import { newRankData } from './rank.js';
 
 const KEY = 'mononokatari_save_v2';
@@ -19,11 +19,17 @@ export function loadSave() {
   } catch {}
   const owned = [...new Set([...STARTER_UNITS, ...(s.owned || [])])].filter((k) => UNITS[k] && !UNITS[k].base);
   const evolved = (s.evolved || []).filter((k) => owned.includes(k));
-  const have = [...owned, ...STARTER_BUILDINGS];
+  // 建物は、ステージを進むと1つずつ使えるようになる（data.js の BUILD_UNLOCK）
+  const reach = reachOf(s.cleared || []);
+  const openBuilds = STARTER_BUILDINGS.filter((k) => buildOpen(reach, k));
+  const have = [...owned, ...openBuilds];
   // 前の版の「編成（team）」は、建築カードを足してデッキにする
   let deck = s.deck || (s.team ? [...s.team, ...STARTER_BUILDINGS] : null) || defaultDeck(owned);
   deck = [...new Set(deck)].filter((k) => isCard(k) && have.includes(k)).slice(0, DECK_SIZE);
-  if (deck.length < 3) deck = defaultDeck(owned);
+  if (deck.length < 3) deck = [...owned, ...openBuilds].slice(0, DECK_SIZE);
+  // 新しく使えるようになった建物は、デッキに空きがあれば入れておく
+  const seenBuilds = [...new Set([...(s.seenBuilds || []), ...openBuilds])];
+  for (const k of openBuilds) if (!(s.seenBuilds || []).includes(k) && !deck.includes(k) && deck.length < DECK_SIZE) deck.push(k);
   const rank = { ...newRankData(), ...(s.rank || {}) };
   // 城の見た目（スキン）
   const skins = [...new Set(['castle_default', ...(s.skins || [])])].filter((k) => CASTLE_SKINS[k]);
@@ -36,7 +42,7 @@ export function loadSave() {
   }
   // はじめの1回だけ、月のしずくを 1000 プレゼント（前からのセーブにも1回だけ）
   const gift = !s.dropGift;
-  return { coins: s.coins || 0, drops: Math.max(0, s.drops | 0) + (gift ? 1000 : 0), dropGift: true, cleared: s.cleared || [], owned, evolved, deck, rank, skins, skin, levels };
+  return { coins: s.coins || 0, drops: Math.max(0, s.drops | 0) + (gift ? 1000 : 0), dropGift: true, seenBuilds, cleared: s.cleared || [], owned, evolved, deck, rank, skins, skin, levels };
 }
 
 export function writeSave(save) {

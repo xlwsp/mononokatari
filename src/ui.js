@@ -1,7 +1,7 @@
 // 見た目の共通部品。モノノカタリのほかのゲーム（妖怪タワーバトル・ろくろ首）と同じ「百鬼夜行テーマ」：
 //   墨夜（暗い紺紫）・朱・金・和紙の色、漆塗りの木札のボタン、見出しは筆文字（Yuji Syuku）、本文は丸ゴシック（Zen Maru Gothic）
 import { sfx } from './sfx.js';
-import { cardInfo, cardText } from './data.js';
+import { cardInfo, cardShort } from './data.js';
 export const FONT = '"Zen Maru Gothic", Hiragino Maru Gothic ProN, Hiragino Sans, Noto Sans JP, sans-serif';
 export const BRUSH = '"Yuji Syuku", "Hiragino Mincho ProN", "Yu Mincho", serif';
 export const INK = '#2a1a12'; // 墨（明るい紙の上の字・字のふち）
@@ -138,8 +138,10 @@ export function makeCard(scene, x, y, key, scale = 1, opt = {}) {
   c.add(text(scene, -w / 2 + 0.176 * w, -h / 2 + 0.152 * h, `${info.cost}`, 17 * scale, '#ffffff', { fontStyle: 'bold' }).setOrigin(0.5));
   const nm = info.name;
   c.add(text(scene, 0.095 * w, -h / 2 + 0.152 * h, nm, (nm.length > 6 ? 10 : nm.length > 4 ? 12 : 14) * scale, '#ffffff', { fontStyle: 'bold' }).setOrigin(0.5));
-  const [role, desc] = cardText(key);
-  c.add(text(scene, -w / 2 + 8 * scale, h * 0.165, `【${role}】\n${desc}`, 10 * scale, '#ffffff', { wordWrap: { width: w - 14 * scale, useAdvancedWrap: true }, lineSpacing: -2 }));
+  // 説明は短く：見出し（役割）と1行
+  const [role, desc] = cardShort(key);
+  c.add(text(scene, 0, h * 0.2, role, 10 * scale, '#f4dc95', { fontStyle: 'bold' }).setOrigin(0.5));
+  c.add(text(scene, 0, h * 0.34, desc, 11 * scale, '#ffffff', { fontStyle: 'bold' }).setOrigin(0.5));
   if (opt.lv) {
     const g = scene.add.graphics();
     g.fillStyle(0x2a1110, 0.95).fillRoundedRect(w / 2 - 40 * scale, -h * 0.3, 36 * scale, 18 * scale, 5 * scale);

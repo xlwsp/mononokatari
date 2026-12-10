@@ -1,5 +1,5 @@
 import { W, H } from './backgrounds.js';
-import { UNITS, ENEMIES, BATTLE_STAGES, TITLE, SUBTITLE, CASTLE_SKINS, CHAPTERS, recLevelOf } from './data.js';
+import { UNITS, ENEMIES, BATTLE_STAGES, TITLE, SUBTITLE, CASTLE_SKINS, CHAPTERS, recLevelOf, buildOpen } from './data.js';
 import { loadSave, writeSave, exportCode, importCode, resetSave, battleDeck, unitLevel } from './save.js';
 import { text, brush, button, panel, drawLacquer, WASHI, KIN, SHU } from './ui.js';
 import { RANK_UNLOCK_STAGE, tierOf } from './rank.js';
@@ -144,7 +144,7 @@ export class MenuScene extends Phaser.Scene {
       im.setScale(Math.min(58 / im.height, (gap - 6) / im.width));
       add(text(this, fx, py + 244, ENEMIES[k].name, 12, ENEMIES[k].boss ? SHU : WASHI).setOrigin(0.5));
     });
-    const builds = [...new Set((sd.builds ?? []).map((b) => b.key))];
+    const builds = [...new Set((sd.builds ?? []).filter((b) => buildOpen(i, b.key)).map((b) => b.key))]; // バトルと同じく、解放ずみの建物だけ
     if (builds.length) {
       add(text(this, px + 40, py + 270, '百鬼夜行が建てる建物', 16, WASHI));
       builds.forEach((k, j) => {
