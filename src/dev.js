@@ -1,9 +1,8 @@
 // 開発者モード（作った人のパソコンだけ）
 // mononokatari.com で「合言葉リンク（?kagi=...）」を開いたブラウザだけ、localStorage の mk_dev が '1' になる。
-// そのときだけ、画面の左上に「開発」ボタンが出て、セーブデータやランクを自由に書きかえられる。
+// そのときだけ、画面の左上に「開発」ボタンが出て、セーブデータを自由に書きかえられる。
 // 手元で試すときは、URL に ?dev=1 を付けてもよい（localhost のときだけ）。
 import { UNITS, BASE_UNITS, BATTLE_STAGES, CASTLE_SKINS, MAX_LEVEL } from './data.js';
-import { TIERS, tierOf } from './rank.js';
 import { loadSave, writeSave } from './save.js';
 
 const KEY = 'mononokatari_save_v2';
@@ -72,22 +71,12 @@ function battle() {
 
 function render(p) {
   const s = loadSave();
-  const r = s.rank;
   const num = (id, v) => `<input type="number" id="${id}" value="${v}">`;
   p.innerHTML = `
-  <h3>ランク戦</h3>
-  <label>名前 <input type="text" id="d-name" value="${String(r.name).replace(/"/g, '&quot;')}"></label>
-  <label>レート（今：${tierOf(r.rating).name}）${num('d-rating', r.rating)}</label>
-  <div class="row">${TIERS.map((t) => `<button class="sub" data-tier="${t.min}">${t.name}</button>`).join('')}</div>
-  <label>勝ち ${num('d-wins', r.wins)}</label>
-  <label>負け ${num('d-losses', r.losses)}</label>
-  <label>今シーズンの最高レート ${num('d-best', r.best)}</label>
-  <label>シーズン <input type="text" id="d-season" value="${r.season}"></label>
-  <p class="note">ランク戦をすると、この成績がランキングのサーバーにも送られます。</p>
   <h3>持ち物</h3>
   <label>小判 ${num('d-coins', s.coins)}</label>
   <label>月のしずく ${num('d-drops', s.drops)}</label>
-  <button id="d-save">ここまでを保存</button>
+  <button id="d-save">保存</button>
   <h3>いっぺんに</h3>
   <div class="row">
     <button class="sub" data-all="units">妖怪を全員仲間に</button>
@@ -113,12 +102,9 @@ function render(p) {
   const msg = (t) => ($('#d-msg').textContent = t);
   $('#d-raw').value = JSON.stringify(JSON.parse(localStorage.getItem(KEY) || '{}'), null, 1);
 
-  p.querySelectorAll('[data-tier]').forEach((b) => b.addEventListener('click', () => ($('#d-rating').value = b.dataset.tier)));
   $('#d-save').addEventListener('click', () =>
     apply((s) => {
       const n = (id) => Math.round(Number($(id).value) || 0);
-      Object.assign(s.rank, { name: $('#d-name').value, rating: n('#d-rating'), wins: n('#d-wins'), losses: n('#d-losses'), season: $('#d-season').value.trim() || s.rank.season });
-      s.rank.best = Math.max(n('#d-best'), s.rank.rating);
       s.coins = n('#d-coins');
       s.drops = n('#d-drops');
     }),
