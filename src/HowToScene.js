@@ -181,13 +181,13 @@ export class HowToScene extends Phaser.Scene {
     const orb = this.put(this.add.container(PX + 330, oy));
     orb.add([this.add.circle(0, 0, 26, 0x9ae6ff, 0.35), this.add.circle(0, 0, 16, 0x7ad6ff).setStrokeStyle(4, 0xffffff), text(this, 0, 0, '1', 14, '#2a1a12', { fontStyle: 'bold' }).setOrigin(0.5)]);
     this.tweens.add({ targets: orb, scale: 1.15, duration: 500, yoyo: true, repeat: -1 });
-    const hand = this.put(text(this, PX + 340, oy + 10, '👆', 44));
-    this.tweens.add({ targets: hand, y: oy + 24, duration: 400, yoyo: true, repeat: -1 });
-    this.label(PX + 480, oy, 'タップで拾う！', KIN, 20);
+    const hand = this.put(text(this, PX + 360, oy - 40, '✨', 34));
+    this.tweens.add({ targets: hand, y: oy - 56, alpha: 0.4, duration: 400, yoyo: true, repeat: -1 });
+    this.label(PX + 480, oy, '自動で集まる！', KIN, 20);
     this.lines([
       'カードを使うには「妖力」がいる。時間でたまって、2.5秒で1ふえる。',
       'ためられるのは15まで（妖力ポンプを建てると、もっと速く・多く）。',
-      '敵をたおすと、青い妖力の玉が落ちることがある。消える前にタップして拾おう。',
+      '敵をたおすと、青い妖力の玉が落ちることがある。落ちた玉は、自動で妖力に集まるよ。',
       '夜は少しだけ速くたまるよ。',
     ]);
   }

@@ -1070,7 +1070,7 @@ export class BattleScene extends Phaser.Scene {
     c.setSize(80, 80).setInteractive({ useHandCursor: true });
     this.tweens.add({ targets: c, y, duration: 400, ease: 'Bounce.easeOut' });
     this.tweens.add({ targets: glow, scale: 1.4, duration: 500, yoyo: true, repeat: -1 });
-    const d = { c, value, life: RULES.dropLife, x };
+    const d = { c, value, life: RULES.dropLife, x, wait: 0.8 }; // 落ちて少ししたら、自動で妖力の板へ飛んでいく
     c.on('pointerdown', () => this.collect(d));
     this.drops.push(d);
   }
@@ -1089,7 +1089,8 @@ export class BattleScene extends Phaser.Scene {
     for (const d of this.drops) {
       if (d.done) continue;
       d.life -= dt;
-      if (this.auto) this.collect(d);
+      d.wait -= dt;
+      if (d.wait <= 0) this.collect(d); // 自動で回収
       else if (d.life <= 0) {
         d.done = true;
         this.tweens.add({ targets: d.c, alpha: 0, duration: 300, onComplete: () => d.c.destroy() });
@@ -1350,7 +1351,7 @@ export class BattleScene extends Phaser.Scene {
       { msg: '建てたカードは「強化」カードに変わるよ', wait: 6 },
       { msg: '旗を通ると、そこまでが自分の陣地（緑）。\n陣地の中では妖怪が速く動ける！', at: { x: FLAG_XS[0], y: LANE_Y - 170, world: true }, wait: 8 },
       { msg: 'マップは横に長いよ。画面をドラッグするか、\n上の小さい地図をタップして見る場所を変えよう', at: { x: MM.x + MM.w / 2, y: MM.y + 70, up: true }, wait: 9 },
-      { msg: '敵を倒すと妖力が落ちる。\nタップして拾おう！', done: () => this.collected >= 1, giveUp: 30, pointDrop: true },
+      { msg: '敵を倒すと妖力が落ちる。\n落ちた妖力は自動で集まるよ！', done: () => this.collected >= 1, giveUp: 30 },
       { msg: '空を飛ぶ敵には、地上の近くで戦う妖怪は\n攻撃できない。空の妖怪・遠距離・バリスタで！', wait: 9 },
       { msg: '夜は敵が強くなって、新しく建てられない。\n夕方のうちに建てておこう', at: { x: W / 2, y: 60, up: true }, wait: 8 },
       { msg: 'その調子！敵の城をたおそう', wait: 4 },
