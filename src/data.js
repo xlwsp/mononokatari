@@ -70,7 +70,7 @@ export const evoPrice = (key) => UNITS[key].cost * 200; // 小判
 // kb: やられるまでに後ろに吹き飛ぶ回数 / reward: 落とす妖力の期待値 × 100（60 なら 60% の確率で 1）
 export const ENEMIES = {
   zako_ghost: { name: '傘幽霊', hp: 400, atk: 36, range: 40, rate: 1.1, speed: 36, kb: 1, air: true, reward: 60, size: 80 },
-  zako_lantern: { name: '提灯', hp: 540, atk: 45, range: 40, rate: 1.3, speed: 32, kb: 1, air: true, reward: 80, size: 85 },
+  zako_lantern: { name: '提灯', hp: 540, atk: 45, range: 40, rate: 1.3, speed: 32, kb: 1, reward: 80, size: 85 },
   oni_mask: { name: '鬼面', hp: 1170, atk: 108, range: 50, rate: 1.3, speed: 36, kb: 2, reward: 150 },
   kasa: { name: 'からかさ', hp: 630, atk: 72, range: 45, rate: 0.9, speed: 85, kb: 2, reward: 120 },
   boss1: { name: '大提灯', hp: 7200, atk: 202, range: 90, rate: 2.2, speed: 18, kb: 5, form: 'area', radius: 120, air: true, reward: 900, size: 170, boss: true },
